@@ -32,7 +32,9 @@ releases.
 Deleting is restricted to the root: `VegaFolders` refuses to remove any path outside it, and an uninstallation removes
 only the subfolders listed above, never other files found in the root.
 
-> The library is still being moved to this layout: until then it keeps using the folders of the previous releases.
+The trained CDDD encoder stays in `descriptors/cddd/default_model`, next to `app-cddd.py`, which reads it from there:
+this needs `InSilico:VegaResources-Cddd` 1.1.1 or later. The PaDEL service is not part of the Core: the application
+points it at `padel/` through the system property `vega.padel.folder` read by PadelAdapter.
 
 ---   
 

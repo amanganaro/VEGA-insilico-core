@@ -4,6 +4,24 @@ History of the InSilico Core library. Until version 1.3.21 it was kept in `src/m
 which also carried the version number; the version is now taken from the pom at build time, so only the history
 remains and it lives here.
 
+## 1.3.25 - 2026-11-22
+
+- New class `insilico.core.tools.utils.VegaFolders`: every local file VEGA installs now lives under a single root,
+  `~/vega-gui` by default (overridable with `-Dvega.home` or `VEGA_HOME`), with the subfolders `logs`, `conda`,
+  `python`, `models`, `descriptors`, `padel` and `temp` (see the README). `Communication`, `InsilicoModelPython` and
+  `CdddDescriptors` take their paths from it instead of building them by hand.
+- The layout starts from an empty folder whose name differs from the one of the previous releases (`~/vega`,
+  `vega-models`, `cddd`, `vega-padel`): conda, the Python environments, the model scripts and the CDDD files are
+  installed again the first time. The old folders are neither migrated nor deleted.
+- The trained CDDD encoder (`default_model`) is no longer copied to the location of the cddd library
+  (`AppData/Local/cddd` on Windows): it stays next to `app-cddd.py` in `descriptors/cddd`. **This requires
+  `InSilico:VegaResources-Cddd` 1.1.1 or later**, whose script reads it from there; with an older zip the Core
+  stops with an error that names the dependency to update. The model modules using CDDD must move to 1.1.1 together
+  with this Core.
+- Fixes found on the way: on a failed conda download Windows ran `del` on the conda folder, which does not delete
+  folders; `removePythonEnv` always logged "Error"; on macOS `executePureCommandInPythonEnv` ran an empty path.
+- No prediction changes: CDDD descriptors are byte-identical with the encoder read from the new folder.
+
 ## 1.3.24
 
 - The serialized CDDD model `descriptor/cddd.zip` (587 MB) is no longer inside the Core jar: it moved to the

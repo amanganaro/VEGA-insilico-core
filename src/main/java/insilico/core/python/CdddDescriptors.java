@@ -4,6 +4,8 @@ import java.nio.charset.StandardCharsets;
 import insilico.core.exception.*;
 import insilico.core.model.runner.iInsilicoModelRunnerMessenger;
 import insilico.core.tools.utils.FileUtilities;
+import insilico.core.tools.utils.VegaFolders;
+import insilico.core.tools.utils.VegaFolders.VegaFolder;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.SystemUtils;
@@ -13,7 +15,6 @@ import java.net.ConnectException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.*;
 
 @Slf4j
@@ -21,6 +22,18 @@ public class CdddDescriptors {
 
     /** Column of the CDDD descriptor files holding the SMILES of the molecule, in the CDDD canonical form. */
     private static final String CDDD_SMILES_COLUMN = "smiles";
+
+    /** The script that computes the descriptors, extracted from cddd.zip. */
+    private static final String SCRIPT_NAME = "app-cddd.py";
+
+    /** Folder of the trained encoder, extracted from cddd.zip next to the script. */
+    private static final String MODEL_FOLDER = "default_model";
+
+    /**
+     * Text found only in the versions of {@value #SCRIPT_NAME} that read the encoder from {@value #MODEL_FOLDER}
+     * next to them (VegaResources-Cddd 1.1.1 and later).
+     */
+    private static final String LOCAL_MODEL_MARKER = "LOCAL_MODEL_DIR";
 
     Communication communication;
     private Path pathToExternalFolder;
@@ -30,7 +43,6 @@ public class CdddDescriptors {
     private String descriptorDirectory;
     private String inputSmilesFileName;
     protected iInsilicoModelRunnerMessenger messenger;
-    private Path destinationCdddModelDefault = null;
 
     public CdddDescriptors(List<String> smilesList, boolean bypassCheckCondaEnv, iInsilicoModelRunnerMessenger messenger) throws InitFailureException, InitFailurePythonException {
 
@@ -74,24 +86,9 @@ public class CdddDescriptors {
             throw new InitFailurePythonException(e.getMessage());
         }
 
-        if (SystemUtils.IS_OS_WINDOWS) {
-            pathToExternalFolder = Paths.get(System.getProperty("user.home"),
-                    "AppData", "Local", "vega-models", "descriptors", "cddd").resolve("");
-            pathToVEGAFolder = Paths.get(System.getProperty("user.home"),
-                    "AppData", "Local", "vega-models", "descriptors").resolve("");
-        }
-        else if(SystemUtils.IS_OS_LINUX){
-            pathToExternalFolder = Paths.get(System.getProperty("user.home") ,
-                    ".local", "share", "vega-models", "descriptors", "cddd");
-            pathToVEGAFolder = Paths.get(System.getProperty("user.home") ,
-                    ".local", "share", "vega-models", "descriptors");
-        }
-        else if (SystemUtils.IS_OS_MAC) {
-            pathToExternalFolder = Paths.get(System.getProperty("user.home") ,
-                    "Library", "Application Support", "vega-models", "descriptors", "cddd");
-            pathToVEGAFolder = Paths.get(System.getProperty("user.home") ,
-                    "Library", "Application Support", "vega-models", "descriptors");
-        }
+        // cddd.zip has the cddd folder at its top, so it is extracted into the descriptors folder
+        pathToExternalFolder = VegaFolders.cddd();
+        pathToVEGAFolder = VegaFolders.get(VegaFolder.DESCRIPTORS);
 
         try {
             if(smilesList != null &&  !smilesList.isEmpty()) {
@@ -158,7 +155,7 @@ public class CdddDescriptors {
             prepareInputData(inputSmilesFileName);
 
             log.info("Start to calculate descriptors");
-            String pathToScriptFile = Paths.get(pathToExternalFolder.toString(), "app-cddd.py").toAbsolutePath().toString();
+            String pathToScriptFile = pathToExternalFolder.resolve(SCRIPT_NAME).toString();
 //            boolean result = communication.executeScriptInCondaEnv(getCondaEnv(), pathToScriptFile,
 //                    "--input \"" + inputSmilesFileName+"\"",
 //                    " --output \"" + descriptorDirectory+"\"");
@@ -193,30 +190,26 @@ public class CdddDescriptors {
         return "VEGA_cddd_V2";
     }
 
+    /**
+     * Extracts {@code cddd.zip} into the descriptors folder, unless it is already there. The zip holds the script
+     * {@code app-cddd.py}, the environment file and the trained encoder ({@code default_model}), which the script
+     * reads from the folder next to it: everything stays under {@link VegaFolders#cddd()}.
+     *
+     * @throws InitFailurePythonException if the zip is missing, cannot be extracted, or carries a script too old to
+     * read the encoder from that folder
+     */
     public void setSupportFiles() throws InitFailurePythonException {
 
-
-        if (SystemUtils.IS_OS_WINDOWS) {
-            destinationCdddModelDefault = Paths.get(System.getProperty("user.home"),
-                    "AppData", "Local", "cddd", "cddd", "default_model");
-        }
-        else if(SystemUtils.IS_OS_LINUX) {
-            destinationCdddModelDefault = Paths.get(System.getProperty("user.home"),
-                    ".local", "share", "cddd", "default_model");
-        }
-        else if(SystemUtils.IS_OS_MAC){
-            destinationCdddModelDefault = Paths.get(System.getProperty("user.home"),
-                    "Library", "Application Support", "cddd", "default_model");
-        }
+        Path modelFolder = pathToExternalFolder.resolve(MODEL_FOLDER);
 
         try {
 
-            File f = new File(pathToExternalFolder.toString());
-            File f3 = new File(destinationCdddModelDefault.toString());
-            if (!f.exists() || !f3.exists()) {
+            if (!Files.isDirectory(pathToExternalFolder) || !Files.isDirectory(modelFolder)) {
                 if (messenger != null) {
                     messenger.SendMessage("CDDD descriptors package is extracting support files");
                 }
+                // a partial extraction would be taken for a complete one next time
+                VegaFolders.remove(pathToExternalFolder);
 
                 log.info("Start to extract the cddd.zip file.");
 
@@ -237,50 +230,53 @@ public class CdddDescriptors {
                 ){
                     in.transferTo(out);
                 }
+                VegaFolders.ensure(pathToVEGAFolder);
                 FileUtilities.extractFilesFromZip(zipFile.getAbsolutePath(), pathToVEGAFolder.toString());
-                log.info("Extracted cddd folder.");
-
-                // add default model folder into the directory wanted from cddd
-                final Path destinationCdddModelDefaultFinal = destinationCdddModelDefault;
-                Path sourceDir = Paths.get(pathToVEGAFolder.toString(),"cddd", "default_model");
-
-                Files.walk(sourceDir)
-                        .forEach(source -> {
-                            Path relative = sourceDir.relativize(source);
-                            Path destination = destinationCdddModelDefaultFinal.resolve(relative);
-
-                            try {
-                                if (Files.isDirectory(source)) {
-                                    Files.createDirectories(destination);
-                                } else {
-                                    Files.copy(source, destination, StandardCopyOption.REPLACE_EXISTING);
-                                }
-                            } catch (IOException e) {
-                                log.error("Error in copy CDDD default model. Error copying {} to {}: {}", source, destination, e.getMessage());
-                                throw new PythonEnvironemntFailedException("Cddd support files do not set");
-                            }
-                        });
-
-                log.info("Copied cddd descriptors default model file");
-
                 zipFile.delete();
-                FileUtilities.deleteFolder(Paths.get(pathToVEGAFolder.toString(),"cddd", "default_model").toString());
+                log.info("Extracted cddd.zip into {}", pathToVEGAFolder);
 
-                log.info("Copied all necessary file from cddd zip file.");
+                if (!Files.isDirectory(modelFolder)) {
+                    throw new IOException("cddd.zip does not contain the cddd/" + MODEL_FOLDER + " folder");
+                }
             } else {
-                log.info("Already existing files and not copied.");
+                log.info("CDDD support files already extracted in {}", pathToExternalFolder);
             }
         }
         catch(IOException ex){
             try {
-                FileUtilities.deleteFolder(pathToExternalFolder.toString());
-                FileUtilities.deleteFolder(destinationCdddModelDefault.toString());
+                VegaFolders.remove(pathToExternalFolder);
             } catch (IOException e) {
-                log.error("CDDD files are not copied, an network error might be occurred.");
-                throw new InitFailurePythonException(ex.getMessage());
+                log.error("Unable to clean up the CDDD folder {}: {}", pathToExternalFolder, e.getMessage());
             }
-            log.error("CDDD files are not copied, an network error might be occurred.");
+            log.error("CDDD support files not extracted: {}", ex.getMessage());
             throw new InitFailurePythonException(ex.getMessage());
+        }
+
+        requireScriptReadingLocalModel();
+    }
+
+    /**
+     * Checks that the extracted {@code app-cddd.py} reads the encoder from the folder next to it.
+     * <p>
+     * The scripts inside {@code cddd.zip} up to VegaResources-Cddd 1.1.0 always read it from the location chosen by
+     * the cddd library (appdirs), where this class no longer copies it: with one of them the library would try to
+     * download the model and the computation would fail with an obscure Python error. Failing here instead tells
+     * which dependency to update.
+     *
+     * @throws PythonModelResourceNotFoundException if the script is missing or too old
+     */
+    private void requireScriptReadingLocalModel() throws PythonModelResourceNotFoundException {
+        Path script = pathToExternalFolder.resolve(SCRIPT_NAME);
+        String content;
+        try {
+            content = Files.readString(script, StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            throw new PythonModelResourceNotFoundException("CDDD script " + script + " not readable: " + ex.getMessage());
+        }
+        if (!content.contains(LOCAL_MODEL_MARKER)) {
+            throw new PythonModelResourceNotFoundException("The CDDD script " + script + " does not read the model "
+                    + "from the folder next to it: InSilico:VegaResources-Cddd 1.1.1 or later is required. "
+                    + "Update the dependency and delete the folder " + pathToExternalFolder + " to extract it again.");
         }
     }
 
@@ -346,10 +342,7 @@ public class CdddDescriptors {
     }
 
     public void removeResourceFolder() throws IOException {
-        FileUtilities.deleteFolder(pathToVEGAFolder.toString());
-        if(destinationCdddModelDefault != null) {
-            FileUtilities.deleteFolder(destinationCdddModelDefault.toString());
-        }
+        VegaFolders.remove(pathToVEGAFolder);
     }
 
     public String getFilePathOf(String smiles){

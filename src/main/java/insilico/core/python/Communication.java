@@ -5,6 +5,8 @@ import insilico.core.exception.PythonModelResourceNotFoundException;
 import insilico.core.tools.utils.FileUtilities;
 import insilico.core.tools.utils.GeneralUtilities;
 import insilico.core.tools.utils.HTTPUtils;
+import insilico.core.tools.utils.VegaFolders;
+import insilico.core.tools.utils.VegaFolders.VegaFolder;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
@@ -40,16 +42,25 @@ public class Communication {
 
     @Setter
     private Map<String, String> additionalEnvVariables;
-    private final Path condaInstallationPath = Paths.get(System.getProperty("user.home"), "vega", "conda");
-    private final Path pythonOfcondaPath = Paths.get(System.getProperty("user.home"), "vega", "conda", "python.exe");
-    private final Path condaScriptPath = Paths.get(System.getProperty("user.home"), "vega", "conda", "Scripts", "conda-script.py");
-    private final Path vegaInstallationPath = Paths.get(System.getProperty("user.home"), "vega");
+    private final Path condaInstallationPath = VegaFolders.get(VegaFolder.CONDA);
+    private final Path pythonOfcondaPath = condaInstallationPath.resolve("python.exe");
+    private final Path condaScriptPath = condaInstallationPath.resolve("Scripts").resolve("conda-script.py");
+    private final Path vegaInstallationPath = VegaFolders.root();
     @Setter
     private static boolean USE_CUSTOM_CONDA = true;
 
     public Communication() throws IOException {
         additionalEnvVariables = new HashMap<>();
-        Files.createDirectories(vegaInstallationPath);
+        VegaFolders.ensure(vegaInstallationPath);
+    }
+
+    /**
+     * @param env name of an environment extracted from a conda-pack archive
+     * @return its Python interpreter: {@code python.exe} on Windows, {@code bin/python} elsewhere
+     */
+    private static Path pythonExecutable(String env) {
+        Path envPath = VegaFolders.pythonEnv(env);
+        return SystemUtils.IS_OS_WINDOWS ? envPath.resolve("python.exe") : envPath.resolve("bin").resolve("python");
     }
 
     /**
@@ -63,13 +74,12 @@ public class Communication {
 
         if(SystemUtils.IS_OS_WINDOWS){
 
-            additionalEnvVariables.put("CONDA_PREFIX", Paths.get(
-                    condaInstallationPath.toAbsolutePath().toString(), "envs", env).toAbsolutePath().toString());
-            additionalEnvVariables.put("PATH", Paths.get(
-                    condaInstallationPath.toAbsolutePath().toString(), "envs", env, "Library", "bin").toAbsolutePath().toString());
+            Path condaEnvPath = VegaFolders.condaEnv(env);
+            additionalEnvVariables.put("CONDA_PREFIX", condaEnvPath.toString());
+            additionalEnvVariables.put("PATH", condaEnvPath.resolve("Library").resolve("bin").toString());
             additionalEnvVariables.put("CONDA_DEFAULT_ENV", env);
             result = GeneralUtilities.executeCommandLine(additionalEnvVariables,
-                    (USE_CUSTOM_CONDA ? "\"" + Paths.get(condaInstallationPath.toAbsolutePath().toString(), "envs", env, "python.exe").toAbsolutePath().toString() + "\" "
+                    (USE_CUSTOM_CONDA ? "\"" + condaEnvPath.resolve("python.exe") + "\" "
                             : ("conda activate " + env + " && python ")) +
                             "\""+scriptName + "\" " + p);
 
@@ -87,15 +97,12 @@ public class Communication {
         String p = String.join(" ", params);
         boolean result = false;
 
+        String pythonPath = pythonExecutable(env).toString();
         if(SystemUtils.IS_OS_WINDOWS){
-            String pythonPath = Paths.get(System.getProperty("user.home"), "vega", "python", env, "python.exe")
-                    .toAbsolutePath().toString();
             result = GeneralUtilities.executeCommandLine(null, "cmd.exe", "/c",
                     "\"" + pythonPath + "\" \"" + scriptName + "\" " + p);
 
         }else {
-            String pythonPath = Paths.get(System.getProperty("user.home"), "vega", "python", env, "bin",
-                    "python").toAbsolutePath().toString();
             result = GeneralUtilities.executeCommandLine(null, "bash", "--login", "-c",
                     pythonPath +" \"" + scriptName + "\" " + p);
         }
@@ -117,15 +124,8 @@ public class Communication {
     public boolean executePureCommandInPythonEnv(String env, String scriptName, String... params) throws IOException, InterruptedException {
         log.info("Executing script {} in python env {}.", scriptName, env);
 
-        String pythonPath = "";
-        if(SystemUtils.IS_OS_WINDOWS){
-            pythonPath = Paths.get(System.getProperty("user.home"), "vega", "python", env, "python.exe").toAbsolutePath().toString();
-        } else if (SystemUtils.IS_OS_LINUX) {
-            pythonPath = Paths.get(System.getProperty("user.home"), "vega", "python", env, "bin", "python").toAbsolutePath().toString();
-        }
-
         List<String> command = new ArrayList<>();
-        command.add(pythonPath);
+        command.add(pythonExecutable(env).toString());
         command.add(scriptName);
         Collections.addAll(command, params);
 
@@ -162,13 +162,11 @@ public class Communication {
         log.info("Check python env {}.", envName);
         boolean result=false;
 
+        String pythonPath = pythonExecutable(envName).toString();
         if(SystemUtils.IS_OS_WINDOWS){
-            String pythonPath = Paths.get(System.getProperty("user.home"), "vega", "python", envName, "python.exe").toAbsolutePath().toString();
             String cmd = "\""+pythonPath+"\" --version" ;
             result = GeneralUtilities.executeCommandLine(null,"cmd.exe", "/c", cmd);
         }else {
-            String pythonPath = Paths.get(System.getProperty("user.home"), "vega", "python", envName, "bin",
-                    "python").toAbsolutePath().toString();
             String cmd = pythonPath + " --version" ;
             result = GeneralUtilities.executeCommandLine(null, "bash", "--login", "-c", cmd);
         }
@@ -211,8 +209,7 @@ public class Communication {
         log.info("Start setting python env {}.", envName);
         boolean isSet=false;
 
-        Path vegaPythonPath = Paths.get(System.getProperty("user.home"), "vega", "python").resolve("");
-        Path envPath = Paths.get(vegaPythonPath.toAbsolutePath().toString(), envName).resolve("");
+        Path envPath = VegaFolders.pythonEnv(envName);
 
         try {
             try {
@@ -273,13 +270,11 @@ public class Communication {
 
             if (SystemUtils.IS_OS_WINDOWS) {
 
-                String cmd = Paths.get(vegaPythonPath.toAbsolutePath().toString(), envName, "Scripts",
-                        "conda-unpack.exe").toAbsolutePath().toString();
+                String cmd = envPath.resolve("Scripts").resolve("conda-unpack.exe").toString();
                 isSet = GeneralUtilities.executeCommandLine(null, "cmd.exe", "/c", cmd);
 
             } else {
-                String cmd = Paths.get(vegaPythonPath.toAbsolutePath().toString(), envName, "bin",
-                        "conda-unpack").toAbsolutePath().toString();
+                String cmd = envPath.resolve("bin").resolve("conda-unpack").toString();
                 isSet = GeneralUtilities.executeCommandLine(null, "bash", "--login", "-c", cmd);
             }
 
@@ -324,25 +319,15 @@ public class Communication {
     }
 
     public boolean removePythonEnv(String condaEnv) throws IOException, InterruptedException {
-        boolean result = false;
         log.info("Removing python env {}.", condaEnv);
-        Path envPath = Paths.get(System.getProperty("user.home"), "vega", "python", condaEnv);
-        String envFolder = envPath.toAbsolutePath().toString();
-
-        if(Files.exists(envPath)) {
-            FileUtilities.deleteFolder(envFolder);
-            log.info("{} in removing python env {}.", result ? "Success" : "Error" , condaEnv);
-        }
-        else{
-            result = true;
-        }
-        return result;
+        VegaFolders.remove(VegaFolders.pythonEnv(condaEnv));
+        log.info("Removed python env {}.", condaEnv);
+        return true;
     }
 
 
     public boolean checkPythonEnvsFolder(){
-        Path path = Paths.get(System.getProperty("user.home"), "vega", "python");
-        return Files.exists(path);
+        return Files.exists(VegaFolders.get(VegaFolder.PYTHON_ENVS));
     }
 
 
@@ -392,65 +377,40 @@ public class Communication {
             }
             else{
                 // if there was a problem with download, hence delete the conda folder
-                executeCommandLine(null, "cmd.exe", "/c", "del " +
-                        condaInstallationPath.toAbsolutePath().toString());
+                VegaFolders.remove(VegaFolder.CONDA);
             }
-        }else if(SystemUtils.IS_OS_LINUX){
-            result = executeCommandLine(null,"bash", "-c", "mkdir -p ~/vega");
+        }else if(SystemUtils.IS_OS_LINUX || SystemUtils.IS_OS_MAC){
+            String installerUrl = SystemUtils.IS_OS_LINUX
+                    ? "https://github.com/conda-forge/miniforge/releases/download/26.3.2-2/Miniforge3-26.3.2-2-Linux-x86_64.sh"
+                    : "https://github.com/conda-forge/miniforge/releases/download/26.3.2-2/Miniforge3-26.3.2-2-MacOSX-x86_64.sh";
+            // -f (force) was used only on Linux: kept as it was
+            String installerOptions = SystemUtils.IS_OS_LINUX ? "-b -f -p " : "-b -p ";
+            String installer = "\"" + vegaInstallationPath.resolve("miniconda.sh") + "\"";
+            String condaFolder = "\"" + condaInstallationPath + "\"";
+
+            result = executeCommandLine(null,"bash", "-c", "mkdir -p \"" + vegaInstallationPath + "\"");
             if(result){
                 result = executeCommandLine(null, "bash", "-c", "curl --version");
                 if(result)
                     result = executeCommandLine(null,"bash", "-c",
-                            "curl --ssl-revoke-best-effort https://github.com/conda-forge/miniforge/releases/download/26.3.2-2/Miniforge3-26.3.2-2-Linux-x86_64.sh " +
-                                    "-o ~/vega/miniconda.sh && chmod +x  ~/vega/miniconda.sh");
+                            "curl --ssl-revoke-best-effort " + installerUrl + " -o " + installer +
+                                    " && chmod +x " + installer);
                 else
                     result = executeCommandLine(null,"bash", "-c",
-                            "wget https://github.com/conda-forge/miniforge/releases/download/26.3.2-2/Miniforge3-26.3.2-2-Linux-x86_64.sh " +
-                                    "-O ~/vega/miniconda.sh && chmod +x ~/vega/miniconda.sh");
+                            "wget " + installerUrl + " -O " + installer + " && chmod +x " + installer);
                 if(result){
-                    result = executeCommandLine(null, "bash","-c",
-                            "~/vega/miniconda.sh -b -f -p "+condaInstallationPath.toAbsolutePath().toString());
+                    result = executeCommandLine(null, "bash","-c", installer + " " + installerOptions + condaFolder);
                     if(result) {
-                        result = executeCommandLine(null, "bash", "-c", "rm ~/vega/miniconda.sh");
+                        result = executeCommandLine(null, "bash", "-c", "rm " + installer);
                         if(result){
                             result = executeCommandLine(null, "bash", "-c",
-                                    "source "+"\""+condaInstallationPath.toAbsolutePath().toString()+"/bin/activate" + "\"" +
-                                            " && conda tos accept");
+                                    "source \"" + condaInstallationPath + "/bin/activate\" && conda tos accept");
                         }
                     }
                 }
                 else{
                     // if there was a problem with download, hence delete the conda folder
-                    executeCommandLine(null, "bash", "-c", "rm -r ~/vega/conda");
-                }
-            }
-        }else if(SystemUtils.IS_OS_MAC){
-            result = executeCommandLine(null,"bash", "-c", "mkdir -p ~/vega");
-            if(result){
-                result = executeCommandLine(null, "bash", "-c", "curl --version");
-                if(result)
-                    result = executeCommandLine(null,"bash", "-c",
-                            "curl --ssl-revoke-best-effort https://github.com/conda-forge/miniforge/releases/download/26.3.2-2/Miniforge3-26.3.2-2-MacOSX-x86_64.sh " +
-                                    "-o ~/vega/miniconda.sh && chmod +x ~/vega/miniconda.sh");
-                else
-                    result = executeCommandLine(null,"bash", "-c",
-                            "wget https://github.com/conda-forge/miniforge/releases/download/26.3.2-2/Miniforge3-26.3.2-2-MacOSX-x86_64.sh " +
-                                    "-O ~/vega/miniconda.sh && chmod +x ~/vega/miniconda.sh");
-                if(result){
-                    result = executeCommandLine(null, "bash","-c",
-                            "~/vega/miniconda.sh -b -p " + condaInstallationPath.toAbsolutePath().toString());
-                    if(result) {
-                        result = executeCommandLine(null, "bash", "-c", "rm ~/vega/miniconda.sh");
-                        if(result){
-                            result = executeCommandLine(null, "bash", "-c",
-                                    "source " + "\"" + condaInstallationPath.toAbsolutePath().toString() + "/bin/activate" + "\"" +
-                                            " && conda tos accept");
-                        }
-                    }
-                }
-                else{
-                    // if there was a problem with download, hence delete the conda folder
-                    executeCommandLine(null, "bash", "-c", "rm -r ~/vega/conda");
+                    VegaFolders.remove(VegaFolder.CONDA);
                 }
             }
         }

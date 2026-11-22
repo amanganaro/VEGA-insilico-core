@@ -11,6 +11,8 @@ import insilico.core.python.CdddDescriptors;
 import insilico.core.python.Communication;
 import insilico.core.tools.utils.FileUtilities;
 import insilico.core.tools.utils.GeneralUtilities;
+import insilico.core.tools.utils.VegaFolders;
+import insilico.core.tools.utils.VegaFolders.VegaFolder;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.SystemUtils;
@@ -109,18 +111,9 @@ public abstract class InsilicoModelPython extends InsilicoModel implements iInsi
 
         resourceFileZip = modelReferenceName+".zip";
 
-        if (SystemUtils.IS_OS_WINDOWS) {
-            pathToVEGAFolder = Paths.get(System.getProperty("user.home"),"AppData", "Local", "vega-models").resolve("");
-            pathToExternalFolder = Paths.get(System.getProperty("user.home"),"AppData","Local","vega-models", modelReferenceName).resolve("");
-        }
-        else if (SystemUtils.IS_OS_LINUX){
-            pathToVEGAFolder = Paths.get(System.getProperty("user.home") ,".local", "share", "vega-models").resolve("");
-            pathToExternalFolder = Paths.get(System.getProperty("user.home") ,".local", "share", "vega-models", modelReferenceName).resolve("");
-        }
-        else if (SystemUtils.IS_OS_MAC){
-            pathToVEGAFolder = Paths.get(System.getProperty("user.home") ,"Library", "Application Support", "vega-models").resolve("");
-            pathToExternalFolder = Paths.get(System.getProperty("user.home") ,"Library", "Application Support", "vega-models", modelReferenceName).resolve("");
-        }
+        // the resource zip has the <modelReferenceName> folder at its top, so it is extracted into the models folder
+        pathToVEGAFolder = VegaFolders.get(VegaFolder.MODELS);
+        pathToExternalFolder = VegaFolders.model(modelReferenceName);
 
         setSupportFiles();
 
@@ -329,7 +322,7 @@ public abstract class InsilicoModelPython extends InsilicoModel implements iInsi
     }
 
     public void removeResourceFolder() throws IOException {
-        FileUtilities.deleteFolder(pathToExternalFolder.toString());
+        VegaFolders.remove(pathToExternalFolder);
     }
 
     public void prepareInputData() throws GenericFailureException {
