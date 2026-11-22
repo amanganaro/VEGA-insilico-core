@@ -9,6 +9,7 @@ import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.TestInstance;
 
 import java.io.IOException;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -62,6 +63,11 @@ public abstract class ModelRegressionTest {
 
         List<ModelRegression.Dataset> datasets = ModelRegression.selectedDatasets();
         List<DynamicTest> tests = new ArrayList<>();
+        // The zips packaged by the module (data/<model>.zip of the Python models) must be extractable by every Core:
+        // a zip with broken local headers passes all the other tests on a machine where it was extracted long ago.
+        // Surefire runs in the module folder, so target/classes is the content of the module's jar.
+        tests.add(DynamicTest.dynamicTest("resource zips",
+                () -> ResourceZips.checkReadable(Paths.get("target", "classes"))));
         // Dataset first, model second: the models of a module share the core dataset, so running them one after the
         // other on the same molecules lets the Python models reuse the CDDD descriptors instead of recomputing them.
         for (ModelRegression.Dataset dataset : datasets) {

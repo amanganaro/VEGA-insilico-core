@@ -22,6 +22,9 @@ remains and it lives here.
   `ZipInputStream` (local headers). The model zip of MitochondrialDysfunction 1.0.2 and 1.1.0 has wrong sizes in its
   local headers: `ZipInputStream` stopped with "invalid entry size", so every fresh installation lost all the Python
   models; such archives are now extracted correctly.
+- Model regression (test-jar): every module run with `-Pregression` also gets a "resource zips" test, which reads
+  each zip in `target/classes` with `ZipInputStream` and fails if one cannot be read, so a broken zip is caught
+  before a release instead of on a fresh installation.
 - Fixes found on the way: on a failed conda download Windows ran `del` on the conda folder, which does not delete
   folders; `removePythonEnv` always logged "Error"; on macOS `executePureCommandInPythonEnv` ran an empty path.
 - No prediction changes: CDDD descriptors are byte-identical with the encoder read from the new folder.
