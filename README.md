@@ -9,7 +9,7 @@ root folder. The layout is defined in one place, `insilico.core.tools.utils.Vega
 creates the folders when needed and removes them on uninstallation.
 
 ```
-~/vega/
+~/vega-gui/
 ├── logs/                  application logs
 ├── conda/                 conda installation (Miniconda on Windows, Miniforge on Linux and macOS)
 │   └── envs/<env>/        environments created from the yml files
@@ -20,16 +20,19 @@ creates the folders when needed and removes them on uninstallation.
 └── temp/                  temporary files
 ```
 
-The root is `~/vega` on every operating system. It contains no space on purpose, because the conda installers do not
-accept paths with spaces. It can be moved with the system property `-Dvega.home=<path>` or, if that is not set, with
-the environment variable `VEGA_HOME`, for instance when the user name contains a space.
+The root is `~/vega-gui` on every operating system. It contains no space on purpose, because the conda installers do
+not accept paths with spaces. It can be moved with the system property `-Dvega.home=<path>` or, if that is not set,
+with the environment variable `VEGA_HOME`, for instance when the user name contains a space.
+
+The name differs on purpose from the folders used by the VEGA releases before this layout (`~/vega`, `vega-models`,
+`vega-padel`): the two can live on the same machine without sharing anything, and this layout starts from an empty
+folder. The old folders are not migrated nor deleted here; they are removed by the uninstallation procedure of the old
+releases.
 
 Deleting is restricted to the root: `VegaFolders` refuses to remove any path outside it, and an uninstallation removes
 only the subfolders listed above, never other files found in the root.
 
-> The model scripts, the CDDD files and the PaDEL service are still being moved to this layout: until then they stay
-> in the folders used by previous versions (`vega-models`, `cddd`, `vega-padel` under `AppData/Local` on Windows,
-> `~/.local/share` on Linux, `~/Library/Application Support` on macOS).
+> The library is still being moved to this layout: until then it keeps using the folders of the previous releases.
 
 ---   
 

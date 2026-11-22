@@ -1,24 +1,23 @@
 package insilico.core.tools.utils;
 
-import org.apache.commons.lang3.SystemUtils;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Single place that knows where VEGA keeps its files on the user's machine.
  * <p>
- * Everything lives under one root folder, {@code ~/vega} by default, with one subfolder per kind of content (see
+ * Everything lives under one root folder, {@code ~/vega-gui} by default, with one subfolder per kind of content (see
  * {@link VegaFolder}). The root can be moved with the system property {@value #ROOT_PROPERTY} or, if that is not set,
  * with the environment variable {@value #ROOT_ENV_VARIABLE}. This is useful when the user name contains a space, which
  * conda does not support, and in tests, which can work in a temporary folder.
  * <p>
  * The default is the same on every operating system and contains no space on purpose: the conda installers refuse
- * paths with spaces, which rules out folders such as {@code ~/Library/Application Support} on macOS.
+ * paths with spaces, which rules out folders such as {@code ~/Library/Application Support} on macOS. Its name is
+ * deliberately different from the folders used by the VEGA releases before this layout ({@code ~/vega},
+ * {@code vega-models}, {@code vega-padel}), so the two can be installed on the same machine without sharing files.
+ * Those older folders are not managed here: they are removed by the uninstallation of the old releases.
  * <p>
  * The class has no state: the root is resolved again at every call, so a change of the system property takes effect
  * immediately. Every method that deletes something refuses to touch a path outside the root.
@@ -32,7 +31,7 @@ public final class VegaFolders {
     public static final String ROOT_ENV_VARIABLE = "VEGA_HOME";
 
     /** Name of the default root folder, created in the user home. */
-    public static final String DEFAULT_ROOT_NAME = "vega";
+    public static final String DEFAULT_ROOT_NAME = "vega-gui";
 
     /** The subfolders of the root, each with its path relative to the root. */
     public enum VegaFolder {
@@ -68,7 +67,7 @@ public final class VegaFolders {
 
     /**
      * @return the absolute, normalized root folder: the value of {@value #ROOT_PROPERTY}, otherwise the value of
-     * {@value #ROOT_ENV_VARIABLE}, otherwise {@code ~/vega}. The folder is not created.
+     * {@value #ROOT_ENV_VARIABLE}, otherwise {@code ~/vega-gui}. The folder is not created.
      */
     public static Path root() {
         String configured = System.getProperty(ROOT_PROPERTY);
@@ -195,33 +194,6 @@ public final class VegaFolders {
                 }
             }
         }
-    }
-
-    /**
-     * @return the folders used by the versions of VEGA before the single root was introduced, for the current
-     * operating system: the Python model files ({@code vega-models}), the CDDD weights in the location chosen by the
-     * Python library ({@code cddd}) and the PaDEL service ({@code vega-padel}). They are outside the root, so they
-     * are listed here for an uninstallation or a clean-up to delete them explicitly. Only the existing ones are
-     * returned.
-     */
-    public static List<Path> legacyFolders() {
-        Path home = Paths.get(System.getProperty("user.home"));
-        Path base;
-        if (SystemUtils.IS_OS_WINDOWS) {
-            base = home.resolve("AppData").resolve("Local");
-        } else if (SystemUtils.IS_OS_MAC) {
-            base = home.resolve("Library").resolve("Application Support");
-        } else {
-            base = home.resolve(".local").resolve("share");
-        }
-        List<Path> folders = new ArrayList<>();
-        for (String name : new String[] { "vega-models", "cddd", "vega-padel" }) {
-            Path folder = base.resolve(name);
-            if (Files.exists(folder)) {
-                folders.add(folder);
-            }
-        }
-        return folders;
     }
 
     /**

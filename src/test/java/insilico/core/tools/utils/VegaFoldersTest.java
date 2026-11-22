@@ -48,12 +48,12 @@ class VegaFoldersTest {
     }
 
     @Test
-    void withoutOverrideTheRootIsVegaInTheUserHome() {
+    void withoutOverrideTheRootIsVegaGuiInTheUserHome() {
         assumeTrue(System.getenv(VegaFolders.ROOT_ENV_VARIABLE) == null,
                 VegaFolders.ROOT_ENV_VARIABLE + " is set on this machine");
         System.clearProperty(VegaFolders.ROOT_PROPERTY);
         assertThat(VegaFolders.root())
-                .isEqualTo(Paths.get(System.getProperty("user.home"), "vega").toAbsolutePath().normalize());
+                .isEqualTo(Paths.get(System.getProperty("user.home"), "vega-gui").toAbsolutePath().normalize());
     }
 
     @Test
