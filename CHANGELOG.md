@@ -18,6 +18,10 @@ remains and it lives here.
   `InSilico:VegaResources-Cddd` 1.1.1 or later**, whose script reads it from there; with an older zip the Core
   stops with an error that names the dependency to update. The model modules using CDDD must move to 1.1.1 together
   with this Core.
+- `FileUtilities.extractFilesFromZip` reads the archive through `ZipFile` (central directory) instead of
+  `ZipInputStream` (local headers). The model zip of MitochondrialDysfunction 1.0.2 and 1.1.0 has wrong sizes in its
+  local headers: `ZipInputStream` stopped with "invalid entry size", so every fresh installation lost all the Python
+  models; such archives are now extracted correctly.
 - Fixes found on the way: on a failed conda download Windows ran `del` on the conda folder, which does not delete
   folders; `removePythonEnv` always logged "Error"; on macOS `executePureCommandInPythonEnv` ran an empty path.
 - No prediction changes: CDDD descriptors are byte-identical with the encoder read from the new folder.

@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 
 /**
@@ -293,36 +294,37 @@ public class FileUtilities {
         return f.exists() || f.mkdir() ;
     }
 
+    /**
+     * Extracts every entry of a zip file into a folder.
+     * <p>
+     * The entries are read through {@link ZipFile}, that is from the central directory at the end of the archive,
+     * and not with a {@link ZipInputStream}, which trusts the local header in front of each entry. Some tools write
+     * wrong sizes in the local headers while the central directory is correct: {@code ZipInputStream} then stops with
+     * "invalid entry size", whereas every unzip program, and {@code ZipFile}, read the archive without problems.
+     * {@code ZipFile} also handles the zip64 archives of the Python environments (over 4 GB, over 65535 entries).
+     *
+     * @param zipFile path of the zip file
+     * @param pathFolderIntoCopy destination folder; entries pointing outside of it are rejected
+     * @throws IOException if the archive cannot be read or a file cannot be written
+     */
     public static void extractFilesFromZip(String zipFile, String pathFolderIntoCopy) throws IOException {
-        byte[] buffer = new byte[1024];
-        ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile));
-        ZipEntry zipEntry = zis.getNextEntry();
-        while (zipEntry != null) {
-            File newFile = newFileFromZip(new File(pathFolderIntoCopy), zipEntry);
-            if (zipEntry.isDirectory()) {
-                Files.createDirectories(newFile.toPath());
-                if (!newFile.isDirectory() && !newFile.exists()) {
-                    throw new IOException("Failed to create directory " + newFile);
+        File destination = new File(pathFolderIntoCopy);
+        try (ZipFile zip = new ZipFile(zipFile)) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry zipEntry = entries.nextElement();
+                File newFile = newFileFromZip(destination, zipEntry);
+                if (zipEntry.isDirectory()) {
+                    Files.createDirectories(newFile.toPath());
+                } else {
+                    // archives do not always carry an entry for each folder
+                    Files.createDirectories(newFile.getParentFile().toPath());
+                    try (InputStream in = zip.getInputStream(zipEntry)) {
+                        Files.copy(in, newFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                    }
                 }
-            } else {
-                // fix for Windows-created archives
-                File parent = newFile.getParentFile();
-                if (!parent.isDirectory() && !parent.mkdirs()) {
-                    throw new IOException("Failed to create directory " + parent);
-                }
-
-                // write file content
-                FileOutputStream fos = new FileOutputStream(newFile);
-                int len;
-                while ((len = zis.read(buffer)) > 0) {
-                    fos.write(buffer, 0, len);
-                }
-                fos.close();
             }
-            zis.closeEntry();
-            zipEntry = zis.getNextEntry();
         }
-        zis.close();
     }
 
     public static File newFileFromZip(File destinationDir, ZipEntry zipEntry) throws IOException {
