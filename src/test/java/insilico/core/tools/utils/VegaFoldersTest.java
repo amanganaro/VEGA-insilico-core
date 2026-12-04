@@ -68,13 +68,14 @@ class VegaFoldersTest {
                 .isEqualTo(normalizedRoot.resolve("conda").resolve("envs").resolve("VEGA_cddd_V2"));
         assertThat(VegaFolders.model("dili-bayer"))
                 .isEqualTo(normalizedRoot.resolve("models").resolve("dili-bayer"));
-        assertThat(VegaFolders.cddd())
-                .isEqualTo(normalizedRoot.resolve("descriptors").resolve("cddd"));
+        assertThat(VegaFolders.cddd("cddd_1_1_0"))
+                .isEqualTo(normalizedRoot.resolve("descriptors").resolve("cddd_1_1_0"));
     }
 
     @Test
     void namesThatEscapeTheirFolderAreRejected() {
         assertThatThrownBy(() -> VegaFolders.model("../conda")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> VegaFolders.cddd("../models")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> VegaFolders.pythonEnv("a/b")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> VegaFolders.pythonEnv("")).isInstanceOf(IllegalArgumentException.class);
     }

@@ -112,9 +112,13 @@ public final class VegaFolders {
         return child(get(VegaFolder.MODELS), modelReferenceName);
     }
 
-    /** @return the folder holding the support files of the CDDD descriptors */
-    public static Path cddd() {
-        return get(VegaFolder.DESCRIPTORS).resolve("cddd");
+    /**
+     * @param cdddReferenceName the versioned name of the CDDD calculator ({@code cddd_1_1_0}), the same used for its
+     *                          resource zip
+     * @return the folder holding the scripts and the trained encoder of that CDDD version
+     */
+    public static Path cddd(String cdddReferenceName) {
+        return child(get(VegaFolder.DESCRIPTORS), cdddReferenceName);
     }
 
     /**

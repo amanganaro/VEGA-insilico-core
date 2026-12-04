@@ -4,6 +4,27 @@ History of the InSilico Core library. Until version 1.3.21 it was kept in `src/m
 which also carried the version number; the version is now taken from the pom at build time, so only the history
 remains and it lives here.
 
+## 1.4.0 - 2026-12-04
+
+- CDDD descriptors 1.1.0: the encoder runs in NumPy instead of TensorFlow. **This requires
+  `InSilico:VegaResources-Cddd` 1.2.0**, which carries `descriptor/cddd_1_1_0.zip`; with an older artifact the Core
+  stops with an error that names the dependency to update.
+- The CDDD folder is versioned like the Python model folders: `CdddDescriptors.CDDD_REFERENCE_NAME` (`cddd_1_1_0`)
+  names both the resource zip and the folder `descriptors/cddd_1_1_0` it is extracted to, so a new CDDD release is
+  always extracted again instead of reusing the files of an older one. Once the current version is in place, the
+  folders of other releases (`cddd_*`, and the unversioned `descriptors/cddd` with its 635 MB TensorFlow checkpoint)
+  are deleted. The check on the `LOCAL_MODEL_DIR` marker of `app-cddd.py` is gone.
+- CDDD runs in `VEGA_global_V3`, the environment of the Python models; `VEGA_cddd_V2` (Python 3.6, TensorFlow 1.10)
+  is no longer used, and the optional dependency on `InSilico:VegaPythonEnv-Cddd` is removed.
+- Reproducibility: the filler molecules up to a multiple of 128 rows added by `app-cddd.py` (VegaResources-Cddd
+  1.1.0 and 1.1.1) are replaced by an encoder that always multiplies blocks of 16 rows, padded with empty rows, so the
+  descriptors of a molecule do not depend on what is computed with it. The guarantee holds within one installation;
+  see the README.
+- `VegaFolders.cddd()` becomes `VegaFolders.cddd(String)`, taking the versioned name.
+- **Predictions can change** slightly: the descriptors differ from the TensorFlow ones by at most 3.2e-06. Measured
+  in VEGA-python-models, no predicted class changes; a voting model (ace-ontox) moves its probability by a few votes
+  out of 350.
+
 ## 1.3.25 - 2026-11-22
 
 - New class `insilico.core.tools.utils.VegaFolders`: every local file VEGA installs now lives under a single root,

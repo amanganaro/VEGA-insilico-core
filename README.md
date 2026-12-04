@@ -15,7 +15,7 @@ creates the folders when needed and removes them on uninstallation.
 │   └── envs/<env>/        environments created from the yml files
 ├── python/<env>/          environments extracted from the conda-pack archives
 ├── models/<modelRef>/     scripts and data files of the Python models
-├── descriptors/cddd/      script and environment file of the CDDD descriptors
+├── descriptors/cddd_<v>/ scripts, environment files and trained encoder of the CDDD descriptors
 ├── padel/                 PaDEL descriptor service
 └── temp/                  temporary files
 ```
@@ -32,9 +32,28 @@ releases.
 Deleting is restricted to the root: `VegaFolders` refuses to remove any path outside it, and an uninstallation removes
 only the subfolders listed above, never other files found in the root.
 
-The trained CDDD encoder stays in `descriptors/cddd/default_model`, next to `app-cddd.py`, which reads it from there:
-this needs `InSilico:VegaResources-Cddd` 1.1.1 or later. The PaDEL service is not part of the Core: the application
-points it at `padel/` through the system property `vega.padel.folder` read by PadelAdapter.
+The PaDEL service is not part of the Core: the application points it at `padel/` through the system property
+`vega.padel.folder` read by PadelAdapter.
+
+## CDDD descriptors
+
+The CDDD descriptors are computed by a Python script of VEGA-python-models (`descriptors/cddd_<version>`), shipped
+as a versioned zip by `InSilico:VegaResources-Cddd`. `CdddDescriptors.CDDD_REFERENCE_NAME` names the version this
+Core expects (`cddd_1_1_0`, carried by VegaResources-Cddd 1.2.0): the zip `/descriptor/cddd_1_1_0.zip` is
+extracted to `descriptors/cddd_1_1_0/` the first time, as the Python models are extracted to `models/<modelRef>/`.
+The version in the folder name is the version check: a new CDDD release is extracted into a new folder, and the
+folders of other releases (`cddd_*`, and the unversioned `cddd` of the TensorFlow releases) are then deleted.
+
+The encoder runs in NumPy, in the `VEGA_global_V3` environment shared with the Python models; the TensorFlow 1.10
+environment `VEGA_cddd_V2` is no longer used. The trained weights are in `encoder_model/cddd_encoder.npz`, next to
+`app-cddd.py`, which reads them from there.
+
+A molecule always gets the same descriptors, whatever else is computed with it: the encoder multiplies matrices of
+a fixed number of rows (16), padding with empty rows, so the math library always sees the same shape and sums in
+the same order. Neither the Core nor the script adds filler molecules any more: up to VegaResources-Cddd 1.1.1
+the script padded the input to a multiple of 128 rows. The guarantee holds within one installation, not across
+machines with a different BLAS or CPU: the README of VEGA-python-models explains why, and its
+`tools/check_encoder_determinism.py` has to pass on every machine VEGA is deployed to.
 
 ---   
 

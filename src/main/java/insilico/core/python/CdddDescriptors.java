@@ -23,17 +23,31 @@ public class CdddDescriptors {
     /** Column of the CDDD descriptor files holding the SMILES of the molecule, in the CDDD canonical form. */
     private static final String CDDD_SMILES_COLUMN = "smiles";
 
-    /** The script that computes the descriptors, extracted from cddd.zip. */
+    /**
+     * Versioned name of the CDDD calculator this Core expects, as in VEGA-python-models
+     * ({@code descriptors/cddd_<version>}). It names both the resource zip, {@code /descriptor/<name>.zip}, and the
+     * folder it is extracted to, exactly as a Python model's reference name does: a new CDDD release has a new name,
+     * so an installation never mistakes the files of an older release for the current ones.
+     */
+    public static final String CDDD_REFERENCE_NAME = "cddd_1_1_0";
+
+    /** First release of InSilico:VegaResources-Cddd that carries {@link #CDDD_REFERENCE_NAME}. */
+    private static final String REQUIRED_RESOURCES_VERSION = "1.2.0";
+
+    /** Classpath location of the zip, provided by InSilico:VegaResources-Cddd. */
+    private static final String RESOURCE_ZIP = "/descriptor/" + CDDD_REFERENCE_NAME + ".zip";
+
+    /** The script that computes the descriptors, extracted from the zip. */
     private static final String SCRIPT_NAME = "app-cddd.py";
 
-    /** Folder of the trained encoder, extracted from cddd.zip next to the script. */
-    private static final String MODEL_FOLDER = "default_model";
+    /** The trained encoder weights, extracted from the zip and read by the script from the folder next to it. */
+    private static final String ENCODER_WEIGHTS = "encoder_model/cddd_encoder.npz";
 
-    /**
-     * Text found only in the versions of {@value #SCRIPT_NAME} that read the encoder from {@value #MODEL_FOLDER}
-     * next to them (VegaResources-Cddd 1.1.1 and later).
-     */
-    private static final String LOCAL_MODEL_MARKER = "LOCAL_MODEL_DIR";
+    /** Name of the unversioned CDDD folder of the releases before {@link #CDDD_REFERENCE_NAME}. */
+    private static final String LEGACY_FOLDER_NAME = "cddd";
+
+    /** Prefix of every versioned CDDD folder. */
+    private static final String VERSIONED_FOLDER_PREFIX = "cddd_";
 
     Communication communication;
     private Path pathToExternalFolder;
@@ -86,8 +100,8 @@ public class CdddDescriptors {
             throw new InitFailurePythonException(e.getMessage());
         }
 
-        // cddd.zip has the cddd folder at its top, so it is extracted into the descriptors folder
-        pathToExternalFolder = VegaFolders.cddd();
+        // the zip has the versioned CDDD folder at its top, so it is extracted into the descriptors folder
+        pathToExternalFolder = VegaFolders.cddd(CDDD_REFERENCE_NAME);
         pathToVEGAFolder = VegaFolders.get(VegaFolder.DESCRIPTORS);
 
         try {
@@ -128,9 +142,12 @@ public class CdddDescriptors {
     /***
      * Writes the input file of the CDDD script: one SMILES per line.
      * <p>
-     * No filler molecule is added here. The encoder needs a number of rows that is a multiple of 128 to give
-     * reproducible descriptors, but the molecules it rejects are dropped by the script itself, so only the script
-     * knows how many actually reach it: the filling lives in {@code app-cddd.py}.
+     * Nothing is added to the list, neither here nor in {@code app-cddd.py}: the descriptors of a molecule do not
+     * depend on which molecules are computed with it. The encoder multiplies matrices of a fixed number of rows,
+     * padding the last block with empty rows, so the math library always sees the same shape and sums in the same
+     * order. This replaced the filler molecules up to a multiple of 128 rows that the TensorFlow script used to add.
+     * The guarantee holds within one installation; the README of VEGA-python-models explains what depends on the
+     * installed BLAS.
      * @param inputFile path of the file to write
      * @throws GenericFailureException if the file cannot be written
      */
@@ -182,47 +199,56 @@ public class CdddDescriptors {
         }
     }
 
+    /**
+     * @return the environment the CDDD script runs in: the one of the Python models, since the NumPy encoder needs
+     * nothing beyond NumPy, pandas and RDKit (the TensorFlow 1.10 environment {@code VEGA_cddd_V2} is no longer used)
+     */
     public String getCondaEnv(){
-        return "VEGA_cddd_V2";
+        return "VEGA_global_V3";
     }
 
+    /** @return the same environment as {@link #getCondaEnv()} */
     public String getPythonEnv(){
-        return "VEGA_cddd_V2";
+        return "VEGA_global_V3";
     }
 
     /**
-     * Extracts {@code cddd.zip} into the descriptors folder, unless it is already there. The zip holds the script
-     * {@code app-cddd.py}, the environment file and the trained encoder ({@code default_model}), which the script
-     * reads from the folder next to it: everything stays under {@link VegaFolders#cddd()}.
+     * Extracts the CDDD zip ({@value #RESOURCE_ZIP}) into the descriptors folder, unless this version is already
+     * there. The zip holds the script {@code app-cddd.py}, the modules it imports, the environment files and the
+     * trained encoder weights, which the script reads from the folder next to it: everything stays under
+     * {@link VegaFolders#cddd(String)}.
+     * <p>
+     * As for the Python models, the folder is named after the CDDD version, so its presence is the version check:
+     * an installation holding an older CDDD release does not have this folder and extracts it. Once the current
+     * version is in place, the folders of older releases are deleted, the unversioned {@code cddd} folder included.
      *
-     * @throws InitFailurePythonException if the zip is missing, cannot be extracted, or carries a script too old to
-     * read the encoder from that folder
+     * @throws InitFailurePythonException if the zip cannot be extracted or does not hold the expected files
+     * @throws PythonModelResourceNotFoundException if the zip is not on the classpath
      */
     public void setSupportFiles() throws InitFailurePythonException {
 
-        Path modelFolder = pathToExternalFolder.resolve(MODEL_FOLDER);
-
         try {
 
-            if (!Files.isDirectory(pathToExternalFolder) || !Files.isDirectory(modelFolder)) {
+            if (!isExtracted()) {
                 if (messenger != null) {
                     messenger.SendMessage("CDDD descriptors package is extracting support files");
                 }
                 // a partial extraction would be taken for a complete one next time
                 VegaFolders.remove(pathToExternalFolder);
 
-                log.info("Start to extract the cddd.zip file.");
+                log.info("Start to extract {}.", RESOURCE_ZIP);
 
-                // The serialized CDDD model is not part of the Core: it comes from the InSilico:VegaResources-Cddd
+                // The CDDD calculator is not part of the Core: it comes from the InSilico:VegaResources-Cddd
                 // artifact, which the model modules using CDDD descriptors declare as a dependency
-                InputStream is = getClass().getResourceAsStream("/descriptor/cddd.zip");
+                InputStream is = getClass().getResourceAsStream(RESOURCE_ZIP);
                 if (is == null) {
-                    log.error("File cddd.zip not found on the classpath");
-                    throw new PythonModelResourceNotFoundException("File /descriptor/cddd.zip not found on the " +
-                            "classpath: add the dependency InSilico:VegaResources-Cddd");
+                    log.error("File {} not found on the classpath", RESOURCE_ZIP);
+                    throw new PythonModelResourceNotFoundException("File " + RESOURCE_ZIP + " not found on the "
+                            + "classpath: this Core needs InSilico:VegaResources-Cddd " + REQUIRED_RESOURCES_VERSION
+                            + " or a later release carrying " + CDDD_REFERENCE_NAME);
                 }
 
-                File zipFile = File.createTempFile("insilico-model-", ".zip");
+                File zipFile = File.createTempFile("insilico-cddd-", ".zip");
                 zipFile.deleteOnExit();
                 try(
                         InputStream in = is;
@@ -233,10 +259,11 @@ public class CdddDescriptors {
                 VegaFolders.ensure(pathToVEGAFolder);
                 FileUtilities.extractFilesFromZip(zipFile.getAbsolutePath(), pathToVEGAFolder.toString());
                 zipFile.delete();
-                log.info("Extracted cddd.zip into {}", pathToVEGAFolder);
+                log.info("Extracted {} into {}", RESOURCE_ZIP, pathToVEGAFolder);
 
-                if (!Files.isDirectory(modelFolder)) {
-                    throw new IOException("cddd.zip does not contain the cddd/" + MODEL_FOLDER + " folder");
+                if (!isExtracted()) {
+                    throw new IOException(RESOURCE_ZIP + " does not contain " + CDDD_REFERENCE_NAME + "/"
+                            + SCRIPT_NAME + " and " + CDDD_REFERENCE_NAME + "/" + ENCODER_WEIGHTS);
                 }
             } else {
                 log.info("CDDD support files already extracted in {}", pathToExternalFolder);
@@ -252,39 +279,53 @@ public class CdddDescriptors {
             throw new InitFailurePythonException(ex.getMessage());
         }
 
-        requireScriptReadingLocalModel();
+        removeObsoleteVersions();
+    }
+
+    /** @return true if the folder of this CDDD version holds the script and the encoder weights */
+    private boolean isExtracted() {
+        return Files.isRegularFile(pathToExternalFolder.resolve(SCRIPT_NAME))
+                && Files.isRegularFile(pathToExternalFolder.resolve(ENCODER_WEIGHTS));
     }
 
     /**
-     * Checks that the extracted {@code app-cddd.py} reads the encoder from the folder next to it.
-     * <p>
-     * The scripts inside {@code cddd.zip} up to VegaResources-Cddd 1.1.0 always read it from the location chosen by
-     * the cddd library (appdirs), where this class no longer copies it: with one of them the library would try to
-     * download the model and the computation would fail with an obscure Python error. Failing here instead tells
-     * which dependency to update.
-     *
-     * @throws PythonModelResourceNotFoundException if the script is missing or too old
+     * Deletes the CDDD folders of other releases from the descriptors folder: the unversioned {@code cddd} folder of
+     * the releases before {@link #CDDD_REFERENCE_NAME}, which alone holds a 635 MB TensorFlow checkpoint, and any
+     * other {@code cddd_*} folder. Nothing else in the descriptors folder is touched. A folder that cannot be
+     * deleted is only logged: it does not prevent the descriptors from being computed.
      */
-    private void requireScriptReadingLocalModel() throws PythonModelResourceNotFoundException {
-        Path script = pathToExternalFolder.resolve(SCRIPT_NAME);
-        String content;
-        try {
-            content = Files.readString(script, StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            throw new PythonModelResourceNotFoundException("CDDD script " + script + " not readable: " + ex.getMessage());
+    private void removeObsoleteVersions() {
+        if (!Files.isDirectory(pathToVEGAFolder)) {
+            return;
         }
-        if (!content.contains(LOCAL_MODEL_MARKER)) {
-            throw new PythonModelResourceNotFoundException("The CDDD script " + script + " does not read the model "
-                    + "from the folder next to it: InSilico:VegaResources-Cddd 1.1.1 or later is required. "
-                    + "Update the dependency and delete the folder " + pathToExternalFolder + " to extract it again.");
+        List<Path> obsolete = new ArrayList<>();
+        try (var content = Files.list(pathToVEGAFolder)) {
+            content.filter(Files::isDirectory)
+                    .filter(folder -> !folder.equals(pathToExternalFolder))
+                    .filter(folder -> {
+                        String name = folder.getFileName().toString();
+                        return name.equals(LEGACY_FOLDER_NAME) || name.startsWith(VERSIONED_FOLDER_PREFIX);
+                    })
+                    .forEach(obsolete::add);
+        } catch (IOException ex) {
+            log.warn("Unable to look for obsolete CDDD folders in {}: {}", pathToVEGAFolder, ex.getMessage());
+            return;
+        }
+        for (Path folder : obsolete) {
+            try {
+                VegaFolders.remove(folder);
+                log.info("Removed the CDDD folder of another release: {}", folder);
+            } catch (IOException | IllegalArgumentException ex) {
+                log.warn("Unable to remove the obsolete CDDD folder {}: {}", folder, ex.getMessage());
+            }
         }
     }
 
 
     /***
-     * Move the .yml .whl and default_model folder into Local data folder to use that files to
-     * setup the configuration. This is made to use external data instead the one in the project
-     * @return
+     * Checks that the conda environment the CDDD script runs in exists and, if it does not, creates it from the
+     * environment file extracted next to the script.
+     * @return true if the environment is ready
      */
     public boolean configureCondaEnv() throws InterruptedException, IOException {
 
