@@ -35,6 +35,21 @@ only the subfolders listed above, never other files found in the root.
 The PaDEL service is not part of the Core: the application points it at `padel/` through the system property
 `vega.padel.folder` read by PadelAdapter.
 
+## Python environments
+
+The Python models and the CDDD descriptors run in the conda environment `VEGA_global_V3`. Which interpreter runs a
+script is decided in one place, `insilico.core.python.PythonEnvironments`:
+
+- `prepare(env, ymlFile, messenger)`, called when a model or the CDDD descriptors are built (unless the environment
+  check is bypassed), makes the environment available. It uses an environment extracted in `python/<env>/` if its
+  interpreter answers, then one created by conda in `conda/envs/<env>/`; otherwise it extracts the conda-pack archive
+  `/condapack-env/<env>.zip` if it is on the classpath (Windows only: the win-x64 build of the GUI ships it), and as a
+  last resort installs conda, if missing, and creates the environment from the yml file of the model. Each model
+  ships its own copy of the yml file, identical in every model, so that a model can also be used on its own.
+- `run(env, script, params)` runs a script with the interpreter of whatever form is on disk, preferring the extracted
+  one, and installs nothing. The interpreter is started directly, on every system: for a conda environment the
+  variables `conda activate` would set (`PATH`, `CONDA_PREFIX`) are set on the process instead.
+
 ## CDDD descriptors
 
 The CDDD descriptors are computed by a Python script of VEGA-python-models (`descriptors/cddd_<version>`), shipped

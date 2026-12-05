@@ -4,7 +4,10 @@ History of the InSilico Core library. Until version 1.3.21 it was kept in `src/m
 which also carried the version number; the version is now taken from the pom at build time, so only the history
 remains and it lives here.
 
-## 1.4.0 - 2026-12-04
+## 1.4.0 - 2026-12-05
+
+First published on 2026-12-04 and published again, with the same version, on 2026-12-05 with the Python environment
+resolver below, before anyone used it.
 
 - CDDD descriptors 1.1.0: the encoder runs in NumPy instead of TensorFlow. **This requires
   `InSilico:VegaResources-Cddd` 1.2.0**, which carries `descriptor/cddd_1_1_0.zip`; with an older artifact the Core
@@ -24,6 +27,17 @@ remains and it lives here.
 - **Predictions can change** slightly: the descriptors differ from the TensorFlow ones by at most 3.2e-06. On the
   training sets and the golden dataset of the 29 models that use them, four molecules change class, all within 0.02
   of the 0.5 boundary: three of ACE_ONTOX and one of BMP_ONTOX. Details in the CHANGELOG of VEGA-python-models.
+- New `insilico.core.python.PythonEnvironments`, the single place that decides which Python runs a script.
+  `prepare` uses an extracted environment, then a conda one, then extracts the conda-pack archive on the classpath,
+  and as a last resort installs conda and creates the environment from the model's yml file; `run` starts the
+  interpreter directly on every system, setting the variables of `conda activate` for a conda environment. Python
+  models and CDDD descriptors now also run in a conda environment: the generic build no longer fails at the first
+  prediction on Windows, and CDDD works on Linux and macOS.
+- `InsilicoModelPython` and `CdddDescriptors` gain `prepareEnvironment()`; `configureCondaEnv` and
+  `configurePythonEnv` call it. Conda is no longer installed by the constructors.
+- `Communication`: the script execution methods are removed, and so is the download of Linux environments from a
+  server that no longer serves them. macOS on Apple Silicon gets the arm64 Miniforge.
+- The resolver does not change predictions: the regression of the 29 Python models is identical.
 - Test-jar: the reference files written by the model regression name the model version in their metadata line
   (`model=<version>`), read from the model XML.
 

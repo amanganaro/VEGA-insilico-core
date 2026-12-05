@@ -4,16 +4,13 @@ import insilico.core.exception.PythonEnvironemntFailedException;
 import insilico.core.exception.PythonModelResourceNotFoundException;
 import insilico.core.tools.utils.FileUtilities;
 import insilico.core.tools.utils.GeneralUtilities;
-import insilico.core.tools.utils.HTTPUtils;
 import insilico.core.tools.utils.VegaFolders;
 import insilico.core.tools.utils.VegaFolders.VegaFolder;
-import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.SystemUtils;
 
 import java.io.*;
-import java.net.ConnectException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -22,6 +19,10 @@ import java.util.*;
 import static insilico.core.tools.utils.GeneralUtilities.executeCommandLine;
 
 /**
+ * Low-level operations on conda and on the Python environments: installing conda, creating an environment from its
+ * file, extracting a conda-pack archive, removing them. Which environment to prepare and which interpreter runs a
+ * script is decided by {@link PythonEnvironments}, which uses this class.
+ * <p>
  * Some consideration about the choices made in this class:
  * The conda scripts are run by a process builder where the command are passed both as single string and as a string
  * list. The single string is already formatted while the list is not necessary to format it because the process builder
@@ -40,96 +41,15 @@ import static insilico.core.tools.utils.GeneralUtilities.executeCommandLine;
 @Slf4j
 public class Communication {
 
-    @Setter
-    private Map<String, String> additionalEnvVariables;
     private final Path condaInstallationPath = VegaFolders.get(VegaFolder.CONDA);
     private final Path pythonOfcondaPath = condaInstallationPath.resolve("python.exe");
     private final Path condaScriptPath = condaInstallationPath.resolve("Scripts").resolve("conda-script.py");
     private final Path vegaInstallationPath = VegaFolders.root();
-    @Setter
-    private static boolean USE_CUSTOM_CONDA = true;
+    /** True to use the conda installation of VEGA, false to use a conda found on the PATH. */
+    private static final boolean USE_CUSTOM_CONDA = true;
 
     public Communication() throws IOException {
-        additionalEnvVariables = new HashMap<>();
         VegaFolders.ensure(vegaInstallationPath);
-    }
-
-    /**
-     * @param env name of an environment extracted from a conda-pack archive
-     * @return its Python interpreter: {@code python.exe} on Windows, {@code bin/python} elsewhere
-     */
-    private static Path pythonExecutable(String env) {
-        Path envPath = VegaFolders.pythonEnv(env);
-        return SystemUtils.IS_OS_WINDOWS ? envPath.resolve("python.exe") : envPath.resolve("bin").resolve("python");
-    }
-
-    /**
-     * execute a python script in a specific conda environment
-     * @return
-     */
-    public boolean executeScriptInCondaEnv(String env, String scriptName, String... params) throws IOException, InterruptedException {
-        log.info("Executing script {} in conda env {}.", scriptName, env);
-        String p = String.join(" ", params);
-        boolean result = false;
-
-        if(SystemUtils.IS_OS_WINDOWS){
-
-            Path condaEnvPath = VegaFolders.condaEnv(env);
-            additionalEnvVariables.put("CONDA_PREFIX", condaEnvPath.toString());
-            additionalEnvVariables.put("PATH", condaEnvPath.resolve("Library").resolve("bin").toString());
-            additionalEnvVariables.put("CONDA_DEFAULT_ENV", env);
-            result = GeneralUtilities.executeCommandLine(additionalEnvVariables,
-                    (USE_CUSTOM_CONDA ? "\"" + condaEnvPath.resolve("python.exe") + "\" "
-                            : ("conda activate " + env + " && python ")) +
-                            "\""+scriptName + "\" " + p);
-
-        }else {
-            result = GeneralUtilities.executeCommandLine(null, "bash", "--login", "-c",
-                    (USE_CUSTOM_CONDA ? "source \""+condaInstallationPath.toAbsolutePath().toString()+"/bin/activate\"" +
-                                        " && " : "") +
-                            "conda activate " + env +" && python \"" + scriptName + "\" " + p);
-        }
-        return result;
-    }
-
-    public boolean executeScriptInPythonEnv(String env, String scriptName, String... params) throws IOException, InterruptedException {
-        log.info("Executing script {} in python env {}.", scriptName, env);
-        String p = String.join(" ", params);
-        boolean result = false;
-
-        String pythonPath = pythonExecutable(env).toString();
-        if(SystemUtils.IS_OS_WINDOWS){
-            result = GeneralUtilities.executeCommandLine(null, "cmd.exe", "/c",
-                    "\"" + pythonPath + "\" \"" + scriptName + "\" " + p);
-
-        }else {
-            result = GeneralUtilities.executeCommandLine(null, "bash", "--login", "-c",
-                    pythonPath +" \"" + scriptName + "\" " + p);
-        }
-        return result;
-    }
-
-    /***
-     * Method to execute a script into a python environment. These environment must be found under user/vega/python folder
-     * The environment is specified by the envName, equals to the name of the folder where python is.
-     * This is suitable to execute commands that do not need of shell feature such as &&, || and similar.
-     *
-     * @param env = Name of the folder within the python to execute (under user/vega/python folder)
-     * @param scriptName = path of the script to be executed
-     * @param params = list of parameters passed to script
-     * @return
-     * @throws IOException
-     * @throws InterruptedException
-     */
-    public boolean executePureCommandInPythonEnv(String env, String scriptName, String... params) throws IOException, InterruptedException {
-        log.info("Executing script {} in python env {}.", scriptName, env);
-
-        List<String> command = new ArrayList<>();
-        command.add(pythonExecutable(env).toString());
-        command.add(scriptName);
-        Collections.addAll(command, params);
-
-        return GeneralUtilities.executeCommandLine(null, command);
     }
 
     public boolean checkCondaEnv(String envName) throws IOException, InterruptedException {
@@ -162,7 +82,7 @@ public class Communication {
         log.info("Check python env {}.", envName);
         boolean result=false;
 
-        String pythonPath = pythonExecutable(envName).toString();
+        String pythonPath = PythonEnvironments.executableIn(VegaFolders.pythonEnv(envName)).toString();
         if(SystemUtils.IS_OS_WINDOWS){
             String cmd = "\""+pythonPath+"\" --version" ;
             result = GeneralUtilities.executeCommandLine(null,"cmd.exe", "/c", cmd);
@@ -212,59 +132,26 @@ public class Communication {
         Path envPath = VegaFolders.pythonEnv(envName);
 
         try {
-            try {
-
-                File zipFile;
-                String httpUrl;
-
-                if(SystemUtils.IS_OS_WINDOWS){
-
-                    String resourceFileZip = envName+".zip";
-
-                    InputStream is = getClass().getResourceAsStream("/condapack-env/"+resourceFileZip);
-                    if (is == null) {
-                        log.error("File {} not found", resourceFileZip);
-                        throw new PythonModelResourceNotFoundException("File " + resourceFileZip + " in resource folder not found");
-                    }
-
-                    // extract the file form resource jar to a temporary file zip
-                    // then from that temporary file extract the files
-                    zipFile = File.createTempFile("insilico-model-", ".zip");
-                    zipFile.deleteOnExit();
-                    try(
-                            InputStream in = is;
-                            OutputStream out = new FileOutputStream(zipFile)
-                    ){
-                        in.transferTo(out);
-                    }
-
-                }
-                else {
-                    if(SystemUtils.IS_OS_MAC){
-                        httpUrl = "";
-                    }
-                    else{
-                        httpUrl = "https://amcc.it/vega/" + envName + "_linux.zip";
-                    }
-
-                    log.info("Start to download the zip file for {} environment.", envName);
-
-                    zipFile = File.createTempFile(envName, ".zip");
-                    zipFile.deleteOnExit();
-
-                    HTTPUtils.downloadFile(httpUrl, zipFile.getAbsolutePath());
-
-                    log.info("Finish to download the zip file.");
-                }
-
-                log.info("Start to extract the file from zip file.");
-                FileUtilities.extractFilesFromZip(zipFile.getAbsolutePath(), envPath.toString());
-                log.info("Extracted all necessary file from zip file.");
-
-            } catch (ConnectException ex) {
-                log.error("Url of the environment {} is unreachable", envName);
-                throw new PythonEnvironemntFailedException(ex.getMessage());
+            // The archive comes from the classpath only (the win-x64 build ships it). Releases before Core 1.4.1
+            // downloaded a Linux archive from a server that no longer serves it; there is no Linux archive for now.
+            String resourceFileZip = envName + ".zip";
+            InputStream is = getClass().getResourceAsStream("/condapack-env/" + resourceFileZip);
+            if (is == null) {
+                log.error("File {} not found", resourceFileZip);
+                throw new PythonModelResourceNotFoundException("File " + resourceFileZip + " in resource folder not found");
             }
+
+            // extract the file from the resource jar to a temporary zip, then extract the files from that zip
+            File zipFile = File.createTempFile("insilico-env-", ".zip");
+            zipFile.deleteOnExit();
+            try (InputStream in = is; OutputStream out = new FileOutputStream(zipFile)) {
+                in.transferTo(out);
+            }
+
+            log.info("Start to extract the file from zip file.");
+            FileUtilities.extractFilesFromZip(zipFile.getAbsolutePath(), envPath.toString());
+            zipFile.delete();
+            log.info("Extracted all necessary file from zip file.");
 
             log.info("Start to unpack the {} environment.", envName);
 
@@ -380,9 +267,8 @@ public class Communication {
                 VegaFolders.remove(VegaFolder.CONDA);
             }
         }else if(SystemUtils.IS_OS_LINUX || SystemUtils.IS_OS_MAC){
-            String installerUrl = SystemUtils.IS_OS_LINUX
-                    ? "https://github.com/conda-forge/miniforge/releases/download/26.3.2-2/Miniforge3-26.3.2-2-Linux-x86_64.sh"
-                    : "https://github.com/conda-forge/miniforge/releases/download/26.3.2-2/Miniforge3-26.3.2-2-MacOSX-x86_64.sh";
+            String installerUrl = "https://github.com/conda-forge/miniforge/releases/download/26.3.2-2/"
+                    + miniforgeInstaller(SystemUtils.IS_OS_LINUX, System.getProperty("os.arch"));
             // -f (force) was used only on Linux: kept as it was
             String installerOptions = SystemUtils.IS_OS_LINUX ? "-b -f -p " : "-b -p ";
             String installer = "\"" + vegaInstallationPath.resolve("miniconda.sh") + "\"";
@@ -416,6 +302,21 @@ public class Communication {
         }
 
         return result;
+    }
+
+    /**
+     * @param linux true on Linux, false on macOS
+     * @param osArch the value of {@code os.arch}
+     * @return the name of the Miniforge installer for the system and processor: Apple Silicon gets the arm64 build
+     * instead of running the x86_64 one under Rosetta
+     */
+    static String miniforgeInstaller(boolean linux, String osArch) {
+        String arch = osArch == null ? "" : osArch.toLowerCase(Locale.ROOT);
+        boolean arm = arch.equals("aarch64") || arch.equals("arm64");
+        if (linux) {
+            return "Miniforge3-26.3.2-2-Linux-" + (arm ? "aarch64" : "x86_64") + ".sh";
+        }
+        return "Miniforge3-26.3.2-2-MacOSX-" + (arm ? "arm64" : "x86_64") + ".sh";
     }
 
     public void cleanConda() throws IOException, InterruptedException {

@@ -9,13 +9,13 @@ import insilico.core.model.trainingset.TrainingSet;
 import insilico.core.molecule.InsilicoMolecule;
 import insilico.core.python.CdddDescriptors;
 import insilico.core.python.Communication;
+import insilico.core.python.PythonEnvironments;
 import insilico.core.tools.utils.FileUtilities;
 import insilico.core.tools.utils.GeneralUtilities;
 import insilico.core.tools.utils.VegaFolders;
 import insilico.core.tools.utils.VegaFolders.VegaFolder;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
-import org.apache.commons.lang3.SystemUtils;
 
 import java.io.*;
 import java.net.ConnectException;
@@ -95,8 +95,6 @@ public abstract class InsilicoModelPython extends InsilicoModel implements iInsi
 
         this.envTag = envTag;
 
-        installConda();
-
         this.messenger = Objects.requireNonNullElseGet(messenger, () -> new iInsilicoModelRunnerMessenger() {
             @Override
             public void SendMessage(String msg) {
@@ -117,20 +115,8 @@ public abstract class InsilicoModelPython extends InsilicoModel implements iInsi
 
         setSupportFiles();
 
-        if(!bypassCheckCondaEnv) {
-            boolean isEnvSet;
-            if (SystemUtils.IS_OS_WINDOWS && checkIfThereIsCondaPackEnv()) {
-                isEnvSet = configurePythonEnv();
-                if(!isEnvSet) {
-                    throw new InitFailurePythonException("Python environment "+getPythonEnv()+" not set");
-                }
-            }
-            else{
-                isEnvSet = configureCondaEnv();
-                if(!isEnvSet) {
-                    throw new InitFailurePythonException("Conda environment "+getCondaEnv()+" not set");
-                }
-            }
+        if(!bypassCheckCondaEnv && !prepareEnvironment()) {
+            throw new InitFailurePythonException("Python environment "+getPythonEnv()+" not set");
         }
     }
 
@@ -192,12 +178,7 @@ public abstract class InsilicoModelPython extends InsilicoModel implements iInsi
             log.info("Start calculating model results.");
             boolean computationOk;
 
-            if(SystemUtils.IS_OS_WINDOWS){
-                computationOk = communication.executePureCommandInPythonEnv(getPythonEnv(), scriptPath.toString(), params);
-            }
-            else{
-                computationOk = communication.executeScriptInCondaEnv(getCondaEnv(), scriptPath.toString(), params);
-            }
+            computationOk = PythonEnvironments.run(getPythonEnv(), scriptPath, params);
 
             log.info("Finish calculating model results.");
 
@@ -264,53 +245,47 @@ public abstract class InsilicoModelPython extends InsilicoModel implements iInsi
     }
 
     /**
-     * Set up the conda environment, if there are additional files specific to the model, add them in the subclass
-     * override method.
-     * It will be moved to the startup of GUI, where all envs will be set
-     * all in once. This method should be overridden IF the env require additional file management (like DILI-bayer)
-     * @return boolean result to know if the whole execution is done smoothly. If there are some error, they are
-     * reported in LOG
+     * Makes the Python environment of this model available, through {@link PythonEnvironments#prepare}: an
+     * environment already on disk is used, otherwise the conda-pack archive on the classpath is extracted, otherwise
+     * the environment is created with conda from the environment file shipped with the model
+     * ({@code <env>.yml} in the model folder). Every model keeps its own copy of that file, so that it can be used on
+     * its own.
+     *
+     * @return true if the environment is ready
+     * @throws PythonEnvironemntFailedException if preparing the environment fails with an error
      */
-    public boolean configureCondaEnv() throws InitFailurePythonException {
-        boolean isSet;
-        try {
-            if (messenger != null) {
-                messenger.SendMessage("Model " + super.getInfo().getName() + " is checking conda environment");
-            }
-
-            isSet = communication.checkCondaEnv(getCondaEnv());
-
-            if (!isSet) {
-                if (messenger != null)
-                    messenger.SendMessage("Model " + super.getInfo().getName() + " installing conda environment.");
-                isSet = communication.configureCondaEnv(getCondaEnv(), Paths.get(pathToExternalFolder.toString(), getCondaEnv() + ".yml"));
-            }
-        }catch (InterruptedException | IOException ex){
-            throw new InitFailurePythonException(ex.getMessage());
+    public boolean prepareEnvironment() throws PythonEnvironemntFailedException {
+        if (messenger != null) {
+            messenger.SendMessage("Model " + super.getInfo().getName() + " is checking the Python environment");
         }
-
-        return isSet;
+        return PythonEnvironments.prepare(getPythonEnv(), pathToExternalFolder.resolve(getCondaEnv() + ".yml"),
+                messenger);
     }
 
-    public boolean configurePythonEnv() throws PythonEnvironemntFailedException {
-        boolean isSet;
+    /**
+     * Kept for the callers written when the conda and the extracted environments were prepared separately: both
+     * now go through the same resolver.
+     *
+     * @return true if the environment is ready
+     * @see #prepareEnvironment()
+     */
+    public boolean configureCondaEnv() throws InitFailurePythonException {
         try {
-            if (messenger != null) {
-                messenger.SendMessage("Model " + super.getInfo().getName() + " is checking python environment");
-            }
-
-            isSet = communication.checkPythonEnv(getPythonEnv());
-
-            if (!isSet) {
-                if (messenger != null)
-                    messenger.SendMessage("Model " + super.getInfo().getName() + " installing python environment.");
-                isSet = communication.configurePythonEnv(getPythonEnv());
-            }
-        }catch (InterruptedException | IOException ex){
-            throw new PythonEnvironemntFailedException(ex.getMessage());
+            return prepareEnvironment();
+        } catch (PythonEnvironemntFailedException ex) {
+            throw new InitFailurePythonException(ex.getMessage());
         }
+    }
 
-        return isSet;
+    /**
+     * Kept for the callers written when the conda and the extracted environments were prepared separately: both
+     * now go through the same resolver.
+     *
+     * @return true if the environment is ready
+     * @see #prepareEnvironment()
+     */
+    public boolean configurePythonEnv() throws PythonEnvironemntFailedException {
+        return prepareEnvironment();
     }
 
     public boolean removeCondaEnv() throws IOException, InterruptedException {
@@ -481,11 +456,7 @@ public abstract class InsilicoModelPython extends InsilicoModel implements iInsi
 
             log.info("Executing model {} in batch on {} molecules.", this.getInfo().getName(), keys.size());
             boolean computationOk;
-            if (SystemUtils.IS_OS_WINDOWS) {
-                computationOk = communication.executePureCommandInPythonEnv(getPythonEnv(), scriptPath.toString(), params);
-            } else {
-                computationOk = communication.executeScriptInCondaEnv(getCondaEnv(), scriptPath.toString(), params);
-            }
+            computationOk = PythonEnvironments.run(getPythonEnv(), scriptPath, params);
 
             if (!computationOk) {
                 log.error("Batch execution of the Python script of model {} failed.", this.getInfo().getName());
@@ -712,35 +683,6 @@ public abstract class InsilicoModelPython extends InsilicoModel implements iInsi
             }
 
             return molecules;
-        }
-    }
-
-    private boolean checkIfThereIsCondaPackEnv(){
-        // only checks that the resource exists, without opening a stream on it
-        return getClass().getResource("/condapack-env/"+getPythonEnv()+".zip") != null;
-    }
-
-    private void installConda() throws InitFailurePythonException {
-        // check if conda or conda pack is installed
-        try {
-            if (SystemUtils.IS_OS_WINDOWS) {
-                if (!checkIfThereIsCondaPackEnv()) {
-                    if (!communication.checkConda()) {
-                        communication.installConda();
-                    }
-                }
-            } else if (SystemUtils.IS_OS_MAC) {
-                if (!communication.checkConda()) {
-                    communication.installConda();
-                }
-            } else if (SystemUtils.IS_OS_LINUX) {
-                if (!communication.checkConda()) {
-                    communication.installConda();
-                }
-            }
-        }catch (IOException | InterruptedException e){
-            log.error("Error installing conda: {}", e.getMessage());
-            throw new InitFailurePythonException(e.getMessage());
         }
     }
 

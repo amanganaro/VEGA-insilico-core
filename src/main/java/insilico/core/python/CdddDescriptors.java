@@ -8,7 +8,6 @@ import insilico.core.tools.utils.VegaFolders;
 import insilico.core.tools.utils.VegaFolders.VegaFolder;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
-import org.apache.commons.lang3.SystemUtils;
 
 import java.io.*;
 import java.net.ConnectException;
@@ -78,28 +77,6 @@ public class CdddDescriptors {
             throw new InitFailurePythonException(e.getMessage());
         }
 
-        // check if conda or conda pack is installed
-        try {
-            if (SystemUtils.IS_OS_WINDOWS) {
-                if (!checkIfThereIsCondaPackEnv()) {
-                    if (!communication.checkConda()) {
-                        communication.installConda();
-                    }
-                }
-            } else if (SystemUtils.IS_OS_MAC) {
-                if (!communication.checkConda()) {
-                    communication.installConda();
-                }
-            } else if (SystemUtils.IS_OS_LINUX) {
-                if (!communication.checkConda()) {
-                    communication.installConda();
-                }
-            }
-        }catch (IOException | InterruptedException e){
-            log.error("Error installing conda: {}", e.getMessage());
-            throw new InitFailurePythonException(e.getMessage());
-        }
-
         // the zip has the versioned CDDD folder at its top, so it is extracted into the descriptors folder
         pathToExternalFolder = VegaFolders.cddd(CDDD_REFERENCE_NAME);
         pathToVEGAFolder = VegaFolders.get(VegaFolder.DESCRIPTORS);
@@ -114,27 +91,15 @@ public class CdddDescriptors {
 
             setSupportFiles();
 
-            if (!bypassCheckCondaEnv) {
-
-                if (SystemUtils.IS_OS_WINDOWS && checkIfThereIsCondaPackEnv()) {
-                    boolean isEnvSet = configurePythonEnv();
-                    if (!isEnvSet) {
-                        throw new InitFailurePythonException("Python environment " + getPythonEnv() + " not set");
-                    }
-                }
-                else{
-                    boolean isEnvSet = configureCondaEnv();
-                    if (!isEnvSet) {
-                        throw new InitFailurePythonException("Conda environment " + getCondaEnv() + " not set");
-                    }
-                }
+            if (!bypassCheckCondaEnv && !prepareEnvironment()) {
+                throw new InitFailurePythonException("Python environment " + getPythonEnv() + " not set");
             }
         } catch (IOException e) {
             log.error(e.getMessage());
-            throw new InitFailurePythonException("Error in creating cddd support files. Conda environment " + getCondaEnv() + " not set");
-        } catch (InterruptedException e) {
+            throw new InitFailurePythonException("Error in creating cddd support files. Python environment " + getPythonEnv() + " not set");
+        } catch (PythonEnvironemntFailedException e) {
             log.error(e.getMessage());
-            throw new InitFailurePythonException("Conda environment " + getCondaEnv() + " not set");
+            throw new InitFailurePythonException("Python environment " + getPythonEnv() + " not set: " + e.getMessage());
         }
         this.smilesList=smilesList;
     }
@@ -172,11 +137,7 @@ public class CdddDescriptors {
             prepareInputData(inputSmilesFileName);
 
             log.info("Start to calculate descriptors");
-            String pathToScriptFile = pathToExternalFolder.resolve(SCRIPT_NAME).toString();
-//            boolean result = communication.executeScriptInCondaEnv(getCondaEnv(), pathToScriptFile,
-//                    "--input \"" + inputSmilesFileName+"\"",
-//                    " --output \"" + descriptorDirectory+"\"");
-            boolean result = communication.executePureCommandInPythonEnv(getPythonEnv(), pathToScriptFile,
+            boolean result = PythonEnvironments.run(getPythonEnv(), pathToExternalFolder.resolve(SCRIPT_NAME),
                     "--input", inputSmilesFileName, "--output", descriptorDirectory);
             if (result) {
                 for (int i = 0; i < smilesList.size(); i++) {
@@ -322,56 +283,29 @@ public class CdddDescriptors {
     }
 
 
-    /***
-     * Checks that the conda environment the CDDD script runs in exists and, if it does not, creates it from the
-     * environment file extracted next to the script.
+    /**
+     * Makes the Python environment of the CDDD script available, through {@link PythonEnvironments#prepare}; the
+     * environment file, if conda has to create it, is the one extracted next to the script.
+     *
      * @return true if the environment is ready
+     * @throws PythonEnvironemntFailedException if preparing the environment fails with an error
      */
-    public boolean configureCondaEnv() throws InterruptedException, IOException {
-
+    public boolean prepareEnvironment() throws PythonEnvironemntFailedException {
         if (messenger != null) {
-            messenger.SendMessage("CDDD descriptors checking conda environment.");
+            messenger.SendMessage("CDDD descriptors checking the Python environment.");
         }
-
-        boolean isSet = communication.checkCondaEnv(getCondaEnv());
-
-        if(!isSet) {
-            Path pathToEnvFile = Paths.get(pathToExternalFolder.toString(), getCondaEnv()+".yml");
-            if (messenger != null) {
-                messenger.SendMessage("CDDD descriptors installing conda environment.");
-            }
-            isSet = communication.configureCondaEnv(getCondaEnv(), pathToEnvFile);
-            if (!isSet) {
-                log.error("Error in set up conda environment {}", getCondaEnv());
-            }
-
-            log.info("Conda environment {} set up {}", getCondaEnv(), isSet ? "correctly": "failed");
-        }
-
-        return isSet;
+        return PythonEnvironments.prepare(getPythonEnv(), pathToExternalFolder.resolve(getCondaEnv() + ".yml"),
+                messenger);
     }
 
-    public boolean configurePythonEnv() throws InterruptedException, IOException {
+    /** Kept for older callers: same as {@link #prepareEnvironment()}. @return true if the environment is ready */
+    public boolean configureCondaEnv() {
+        return prepareEnvironment();
+    }
 
-        if (messenger != null) {
-            messenger.SendMessage("CDDD descriptors checking python environment.");
-        }
-
-        boolean isSet = communication.checkPythonEnv(getPythonEnv());
-
-        if(!isSet) {
-            if (messenger != null) {
-                messenger.SendMessage("CDDD descriptors installing python environment.");
-            }
-            isSet = communication.configurePythonEnv(getPythonEnv());
-            if (!isSet) {
-                log.error("Error in set up python environment {}", getPythonEnv());
-            }
-
-            log.info("Python environment {} set up {}", getPythonEnv(), isSet ? "correctly": "failed");
-        }
-
-        return isSet;
+    /** Kept for older callers: same as {@link #prepareEnvironment()}. @return true if the environment is ready */
+    public boolean configurePythonEnv() {
+        return prepareEnvironment();
     }
 
     public boolean removeCondaEnv() throws IOException, InterruptedException {
@@ -525,10 +459,5 @@ public class CdddDescriptors {
         }
 
         return true;
-    }
-
-    private boolean checkIfThereIsCondaPackEnv(){
-        // only checks that the resource exists, without opening a stream on it
-        return getClass().getResource("/condapack-env/"+getPythonEnv()+".zip") != null;
     }
 }
