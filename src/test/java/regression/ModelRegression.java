@@ -215,7 +215,8 @@ public final class ModelRegression {
             fail("Dataset " + dataset.id() + " for model " + key + " is empty");
 
         RegressionFiles.Table actual = timedBuild(model, convert(entries), includeAdi, name);
-        RegressionFiles.write(REFERENCE_DIR.resolve(name + ".tsv"), description, actual);
+        RegressionFiles.write(REFERENCE_DIR.resolve(name + ".tsv"), description, actual,
+                model.getInfo().getVersion());
         System.out.printf("[model-regression] %s: reference file rewritten (%d molecules)%n",
                 name, actual.rows().size());
     }

@@ -113,8 +113,22 @@ public final class RegressionFiles {
      * @throws IOException on write errors
      */
     public static void write(Path file, String description, Table table) throws IOException {
+        write(file, description, table, null);
+    }
+
+    /**
+     * Writes a table, preceded by the metadata line and the given description.
+     *
+     * @param file destination
+     * @param description one line describing the content
+     * @param table table to be written
+     * @param modelVersion version of the model the table belongs to, named in the metadata line; null when the
+     *                     table is not about a single model
+     * @throws IOException on write errors
+     */
+    public static void write(Path file, String description, Table table, String modelVersion) throws IOException {
         StringBuilder sb = new StringBuilder();
-        sb.append("# ").append(metadata()).append('\n');
+        sb.append("# ").append(metadata(modelVersion)).append('\n');
         sb.append("# ").append(description).append('\n');
         sb.append(String.join("\t", table.header())).append('\n');
         for (Map.Entry<String, List<String>> row : table.rows().entrySet()) {
@@ -212,7 +226,17 @@ public final class RegressionFiles {
 
     /** @return the metadata line: core and CDK versions, git commit and date */
     public static String metadata() {
-        return "core=" + coreVersion() + " cdk=" + CDK.getVersion() + " commit=" + gitCommit()
+        return metadata(null);
+    }
+
+    /**
+     * @param modelVersion version of the model the file belongs to, or null when the file is not about a single
+     *                     model (the golden tests of the core)
+     * @return the metadata line: core and CDK versions, the model version when there is one, git commit and date
+     */
+    public static String metadata(String modelVersion) {
+        String model = (modelVersion == null || modelVersion.isBlank()) ? "" : " model=" + modelVersion;
+        return "core=" + coreVersion() + " cdk=" + CDK.getVersion() + model + " commit=" + gitCommit()
                 + " date=" + LocalDate.now();
     }
 
