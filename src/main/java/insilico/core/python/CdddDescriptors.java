@@ -165,12 +165,12 @@ public class CdddDescriptors {
      * nothing beyond NumPy, pandas and RDKit (the TensorFlow 1.10 environment {@code VEGA_cddd_V2} is no longer used)
      */
     public String getCondaEnv(){
-        return "VEGA_global_V3";
+        return "VEGA_global_V4";
     }
 
     /** @return the same environment as {@link #getCondaEnv()} */
     public String getPythonEnv(){
-        return "VEGA_global_V3";
+        return "VEGA_global_V4";
     }
 
     /**

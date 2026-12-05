@@ -62,8 +62,8 @@ class VegaFoldersTest {
         for (VegaFolder folder : VegaFolder.values()) {
             assertThat(VegaFolders.get(folder).getParent()).isEqualTo(normalizedRoot);
         }
-        assertThat(VegaFolders.pythonEnv("VEGA_global_V3"))
-                .isEqualTo(normalizedRoot.resolve("python").resolve("VEGA_global_V3"));
+        assertThat(VegaFolders.pythonEnv("VEGA_global_V4"))
+                .isEqualTo(normalizedRoot.resolve("python").resolve("VEGA_global_V4"));
         assertThat(VegaFolders.condaEnv("VEGA_cddd_V2"))
                 .isEqualTo(normalizedRoot.resolve("conda").resolve("envs").resolve("VEGA_cddd_V2"));
         assertThat(VegaFolders.model("dili-bayer"))

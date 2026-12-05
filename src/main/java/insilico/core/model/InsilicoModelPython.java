@@ -127,22 +127,22 @@ public abstract class InsilicoModelPython extends InsilicoModel implements iInsi
     public String getCondaEnv(){
         switch(envTag){
             case "GLOBAL":
-                return "VEGA_global_V3";
+                return "VEGA_global_V4";
             case "TEST":
                 return "test";
             default:
-                return "VEGA_global_V3";
+                return "VEGA_global_V4";
         }
     }
 
     public String getPythonEnv(){
         switch(envTag){
             case "GLOBAL":
-                return "VEGA_global_V3";
+                return "VEGA_global_V4";
             case "TEST":
                 return "test";
             default:
-                return "VEGA_global_V3";
+                return "VEGA_global_V4";
         }
     }
 

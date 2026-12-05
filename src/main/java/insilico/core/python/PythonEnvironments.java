@@ -23,7 +23,7 @@ import java.util.Set;
 /**
  * The single place that decides which Python interpreter runs a script of a Python model or of the CDDD descriptors.
  * <p>
- * An environment ({@code VEGA_global_V3}) can be available in two forms, both under the VEGA root folder:
+ * An environment ({@code VEGA_global_V4}) can be available in two forms, both under the VEGA root folder:
  * <ul>
  *     <li><b>extracted</b>: unpacked from a conda-pack archive found on the classpath
  *     ({@code /condapack-env/<env>.zip}, shipped by the win-x64 build), in {@link VegaFolders#pythonEnv(String)};</li>

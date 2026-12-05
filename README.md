@@ -37,7 +37,7 @@ The PaDEL service is not part of the Core: the application points it at `padel/`
 
 ## Python environments
 
-The Python models and the CDDD descriptors run in the conda environment `VEGA_global_V3`. Which interpreter runs a
+The Python models and the CDDD descriptors run in the conda environment `VEGA_global_V4`. Which interpreter runs a
 script is decided in one place, `insilico.core.python.PythonEnvironments`:
 
 - `prepare(env, ymlFile, messenger)`, called when a model or the CDDD descriptors are built (unless the environment
@@ -59,7 +59,7 @@ extracted to `descriptors/cddd_1_1_0/` the first time, as the Python models are 
 The version in the folder name is the version check: a new CDDD release is extracted into a new folder, and the
 folders of other releases (`cddd_*`, and the unversioned `cddd` of the TensorFlow releases) are then deleted.
 
-The encoder runs in NumPy, in the `VEGA_global_V3` environment shared with the Python models; the TensorFlow 1.10
+The encoder runs in NumPy, in the `VEGA_global_V4` environment shared with the Python models; the TensorFlow 1.10
 environment `VEGA_cddd_V2` is no longer used. The trained weights are in `encoder_model/cddd_encoder.npz`, next to
 `app-cddd.py`, which reads them from there.
 

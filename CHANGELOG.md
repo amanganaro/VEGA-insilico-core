@@ -6,9 +6,21 @@ remains and it lives here.
 
 ## 1.4.0 - 2026-12-05
 
-First published on 2026-12-04 and published again, with the same version, on 2026-12-05 with the Python environment
-resolver below, before anyone used it.
+First published on 2026-12-04, published again with the same version on 2026-12-05 with the Python environment
+resolver below, and again with the environment rename below, before anyone used it.
 
+- The Python environment is now **`VEGA_global_V4`**, and it no longer carries TensorFlow. The
+  `tensorflow==2.10.0` line of the environment file was dead weight: no model script imports TensorFlow or Keras,
+  and nothing in the Core ever looked for it. It cost 1.3 GB of the 2.3 GB packed environment. The environment is
+  renamed rather than rebuilt under the same name because an environment already on disk is never updated — the only
+  check is that its interpreter reports a version — so a new name is what makes an installation pick up the smaller
+  one. **This requires `InSilico:VegaPythonEnv-Global` 1.1.0**, which carries `condapack-env/VEGA_global_V4.zip`,
+  and the republished model artifacts, whose archives carry the renamed environment file. Predictions do not change:
+  the environment resolves to the same package versions as before, down to the same BLAS.
+  **An installation that has already run models keeps its extracted model folders**, which hold the old environment
+  file: a model folder is extracted only when it is missing. On the conda path (the `generic` build, Linux, macOS)
+  the Core will not find `VEGA_global_V4.yml` there and the model will fail to start. Delete `~/vega-gui` once, by
+  hand.
 - CDDD descriptors 1.1.0: the encoder runs in NumPy instead of TensorFlow. **This requires
   `InSilico:VegaResources-Cddd` 1.2.0**, which carries `descriptor/cddd_1_1_0.zip`; with an older artifact the Core
   stops with an error that names the dependency to update.

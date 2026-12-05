@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class PythonEnvironmentsTest {
 
-    private static final String ENV = "VEGA_global_V3";
+    private static final String ENV = "VEGA_global_V4";
 
     @TempDir
     Path temp;
