@@ -89,7 +89,7 @@ resolver below, before anyone used it.
     three fingerprinters after 2.3, so the fingerprints are now kept in the core and no longer follow the CDK
     version.
   - On CDK 2.3 this is the very same code: golden tests and the model regression on the core dataset are unchanged
-    (measured, see `docs/cdk-2.14-trial.md`).
+    (measured).
 
 ## 1.3.23
 

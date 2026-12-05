@@ -4,3 +4,13 @@ target/
 # IntelliJ IDEA
 .idea/
 *.iml
+
+# Local test data and working notes, not part of the library (other files in docs/ are tracked)
+external-test-set/
+docs/cdk-2.14-trial.md
+docs/lavoro-in-sospeso.md
+docs/mlogp-prx-dipende-dall-ordine-atomi.md
+docs/mw-perde-gli-idrogeni-contains-h.md
+docs/python-environments-analysis.md
+docs/toxtree-porting-analysis.md
+docs/vega-gui-plan.md

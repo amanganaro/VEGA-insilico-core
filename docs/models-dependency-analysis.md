@@ -13,30 +13,33 @@ Data: notte fra il 19 e il 20/11/2026. Analisi in sola lettura, nessun file modi
 
 Ogni punto ha: problema, evidenze, soluzione proposta, verifica. Sono ordinati per gravità e si possono eseguire uno alla volta.
 
-| # | Gravità | Titolo | Moduli |
-|---|---|---|---|
-| 1 | ALTA | Import Jena inutilizzato in TPOOberon | TPOOberon |
-| 2 | ALTA | `.m2` locale con pom diversi da Nexus a parità di versione | VegaModels-All (quasi tutti i modelli) |
-| 3 | ALTA | PadelFullLib porta Guava/Jena/ICU/RapidMiner non rilocati | tutti, con Core ≤ 1.3.22 |
-| 4 | ALTA | `toxtree-cramer` da repository di terzi con ~40 jar e classi duplicate | CramerToxTree |
-| 5 | ALTA | ToxTreeWrapper "shaded" lascia beam/log4j/OPSIN non rilocati | CramerToxTree, VerhaarToxtree |
-| 6 | MEDIA | Dipendenze fra modelli a versioni vecchie | BCFArnotGobas, BCFMeylan, KmArnot, SkinPermeationPotts/Tenberge |
-| 7 | MEDIA | log4j 2.18 vince sul 2.24.3 del core in VegaModels-All | GUI / All |
-| 8 | MEDIA | Ambiente Python da 1,3 GB solo Windows | 5 modelli Python + CDDD |
-| 9 | MEDIA | weka 3.5.8 con un'unica sorgente | DevtoxCaesar |
-| 10 | MEDIA | Guava 30 vince sul 33.6 del core | 80 moduli con Core-Aux |
-| 11 | BASSA | slf4j 1.7/1.6 imposti da Coral | 18 moduli Coral |
-| 12 | BASSA | xercesImpl 2.8.0 / xalan 2.7.0 | tutti |
-| 13 | BASSA | Import accidentali `javassist.runtime.Desc` | EyeIrritation, MeltingPoint, PPARg_up |
-| 14 | BASSA | `LATEST` nel plugin asciidoctor | pom padre ecotox, fate, other, properties |
-| 15 | BASSA | Lombok in scope compile | FishLC50, FishNOEC, MoaEpa, ZebrafishCoral, FatheadEPA |
-| 16 | BASSA | jpmml 1.5.6 e Core-Aux legato a Core 1.3.21 | 80 moduli |
+| # | Gravità | Titolo | Moduli | Stato al 21/11/2026 |
+|---|---|---|---|---|
+| 1 | ALTA | Import Jena inutilizzato in TPOOberon | TPOOberon | **fatto** |
+| 2 | ALTA | `.m2` locale con pom diversi da Nexus a parità di versione | VegaModels-All (quasi tutti i modelli) | **fatto** |
+| 3 | ALTA | PadelFullLib porta Guava/Jena/ICU/RapidMiner non rilocati | tutti, con Core ≤ 1.3.22 | **fatto** |
+| 4 | ALTA | `toxtree-cramer` da repository di terzi con ~40 jar e classi duplicate | CramerToxTree | **fatto** (porting) |
+| 5 | ALTA | ToxTreeWrapper "shaded" lascia beam/log4j/OPSIN non rilocati | CramerToxTree, VerhaarToxtree | **fatto** (porting) |
+| 6 | MEDIA | Dipendenze fra modelli a versioni vecchie | BCFArnotGobas, BCFMeylan, KmArnot, SkinPermeationPotts/Tenberge | aperto |
+| 7 | MEDIA | log4j 2.18 vince sul 2.24.3 del core in VegaModels-All | GUI / All | **fatto** (con il punto 2) |
+| 8 | MEDIA | Ambiente Python da 1,3 GB solo Windows | 5 modelli Python + CDDD | aperto |
+| 9 | MEDIA | weka 3.5.8 con un'unica sorgente | DevtoxCaesar | **fatto** |
+| 10 | MEDIA | Guava 30 vince sul 33.6 del core | 80 moduli con Core-Aux | aperto |
+| 11 | BASSA | slf4j 1.7/1.6 imposti da Coral | 18 moduli Coral | aperto |
+| 12 | BASSA | xercesImpl 2.8.0 / xalan 2.7.0 | tutti | in parte: xalan escluso dal core |
+| 13 | BASSA | Import accidentali `javassist.runtime.Desc` | EyeIrritation, MeltingPoint, PPARg_up | **fatto** |
+| 14 | BASSA | `LATEST` nel plugin asciidoctor | pom padre ecotox, fate, other, properties | **fatto** |
+| 15 | BASSA | Lombok in scope compile | FishLC50, FishNOEC, MoaEpa, ZebrafishCoral, FatheadEPA | **fatto** |
+| 16 | BASSA | jpmml 1.5.6 e Core-Aux legato a Core 1.3.21 | 80 moduli | aperto |
+
+Gli stati sono stati verificati il 21/11/2026 sui sorgenti (repository dei modelli puliti e allineati ai remote) e
+sul classpath di VegaModels-All 1.3.0.
 
 ---
 
 ## 1. ALTA: import Jena inutilizzato in TPOOberon
-**STATO: FATTO il 20/11/2026.** Import rimosso e regressione verde su Core 1.3.23. Non ancora committato; versione del
-modulo da alzare al momento del rilascio.
+**STATO: FATTO il 20/11/2026.** Import rimosso e regressione verde su Core 1.3.23. Committato e pubblicato con la
+migrazione PaDEL; il 21/11 nessun import `com.hp.hpl.jena` resta nei modelli.
 
 **Problema.** `VEGA-models-other/VegaModels-TPOOberon/src/main/java/insilico/tpo_oberon/utils/ModelsDeployment.java:3`
 contiene `import com.hp.hpl.jena.reasoner.rulesys.builtins.GE;`, che non viene mai usato. Oggi compila solo perché
@@ -89,6 +92,33 @@ dipendenze fra modelli: LogPMeylan, LogPALogP, AlgaeCombaseClass, KmArnot e i Mu
 **Verifica.** Dopo il punto 2, `dependency:tree` di VegaModels-All non deve più contenere ModelsUtils, ProtoQSAR,
 CPANNAtnic, `Insilico:` né VegaModels 0.1.
 
+**STATO 20/11/2026: passo 1 FATTO, esito positivo.**
+
+Build di VegaModels-All 1.2.7 con `-U -Dmaven.repo.local=C:/m2-clean/repository` (cache vuota): `clean verify` è
+BUILD SUCCESS in 10:45 min e scarica 2,6 GB. Non manca niente.
+
+Da dove arrivano gli artefatti:
+- Nexus ProtoQSAR (maven-public);
+- Maven Central;
+- il Nexus di IdeaConsult, solo per toxtree e ambit (punto 4), con joelib e cdk-jchempaint dal suo repository
+  `thirdparty`.
+
+Confronto del classpath runtime fra cache pulita e cache attuale (304 contro 308 artefatti):
+- **Spariscono:** ModelsUtils 1.0, ProtoQSAR 0.3, CPANNAtnic 1.0, log4j-api e log4j-core 2.18.0.
+- **Compare:** log4j-api 2.24.3, quella del core, quindi il punto 7 si risolve da solo con una cache pulita.
+- **Invariati:**
+  - PadelAdapter 0.4, senza PadelFullLib: di PadelFullLib viene scaricato solo il pom, per la mediazione delle
+    versioni;
+  - LogPMeylan 1.1.6 e LogPALogP 1.0.2;
+  - guava 30.0-jre: il punto 10 resta aperto.
+
+Il passo 2 (rinominare `~/.m2/repository/InSilico` o l'intero `repository`) si può fare: tutti gli artefatti necessari
+sono su Nexus.
+
+**STATO 21/11/2026: FATTO.** La vecchia cartella è stata rinominata in `~/.m2/repository/InSilico_TO_BE_DELETED`
+(da cancellare quando si vuole) e Maven ha riscaricato da Nexus. Nel `.m2` non ci sono più ModelsUtils né
+VegaModels 0.1, e il classpath di VegaModels-All non contiene ModelsUtils, ProtoQSAR, CPANNAtnic né `Insilico:`.
+
 ## 3. ALTA: PadelFullLib contiene librerie non rilocate
 **Problema.** PadelFullLib 1.1 (27 MB) riloca solo CDK (`cdk1`). Lascia con i package originali:
 - Guava di circa il 2014 (versione ~17, 1.686 classi);
@@ -107,6 +137,9 @@ classi Guava del 2014.
 - dopo il punto 2, verificare che nell'aggregato non compaia più nessuna PadelFullLib, né `InSilico` né `Insilico`.
 
 **Verifica.** Nel classpath di VegaModels-All: niente PadelFullLib, guava una sola volta, nessuna classe `com.hp.hpl`.
+
+**STATO 21/11/2026: FATTO.** Core 1.3.23, PadelAdapter 0.4 e i modelli PaDEL sono pubblicati (20/11); nel classpath
+di VegaModels-All 1.3.0 non c'è PadelFullLib e guava compare una sola volta. Resta la GUI, ancora da aggiornare.
 
 ## 4. ALTA: CramerToxTree usa `toxtree-cramer` da un repository di terzi
 **Problema.** CramerToxTree dichiara `toxtree:toxtree-cramer:3.1.0`, che si trova solo sul Nexus di IdeaConsult (la
@@ -137,6 +170,15 @@ Inoltre:
 - Test di regressione di CramerToxTree verde (dataset core: non c'è training set).
 - `dependency:tree` senza ambit, joelib, mysql né CDK 1.5.13.
 
+**AGGIORNAMENTO 20/11/2026.** Alberto ha scartato la strada di aggiornare le dipendenze ToxTree e ha chiesto di
+valutare un porting vero e proprio delle regole dentro VEGA. L'analisi è in
+[toxtree-porting-analysis.md](toxtree-porting-analysis.md) e copre sia Cramer sia Verhaar: risulta fattibile, circa
+4.000 righe di codice nuovo, e risolverebbe insieme i punti 4 e 5.
+
+**STATO 21/11/2026: FATTO con il porting.** Rilasciata `InSilico:ToxTreeRules:1.0.0`; CramerToxTree e
+VerhaarToxtree 1.1.0 dipendono solo da quella. Nei pom dei modelli non ci sono più `toxtree-cramer`, ToxTreeWrapper
+né il repository IdeaConsult, e VegaModels-All (dalla 1.2.8) non li contiene.
+
 ## 5. ALTA: ToxTreeWrapper lascia librerie non rilocate
 **Problema.** ToxTreeWrapper 1.0 (72 MB) riloca quasi tutto sotto `shadedTTv31`, ma lascia con i package originali:
 - **beam 0.9.1** (`uk/ac/ebi`, 104 classi);
@@ -159,6 +201,9 @@ Poi, in VerhaarToxtree e CramerToxTree:
 **Verifica.** Test di regressione di Verhaar e Cramer verdi. Nel jar del wrapper non devono restare classi
 `uk/ac/ebi` fuori da `shadedTTv31` (`unzip -l`).
 
+**STATO 21/11/2026: FATTO con il porting** (vedi punto 4): ToxTreeWrapper non è più usato, quindi il problema
+sparisce senza ripubblicarlo.
+
 ## 6. MEDIA: dipendenze fra modelli a versioni vecchie
 **Problema.**
 - BCFArnotGobas, BCFMeylan e KmArnot dipendono da `VegaModels-LogPMeylan:1.1.5`, mentre VegaModels-All usa 1.1.6.
@@ -172,6 +217,9 @@ modelli usati da altri modelli in un unico punto: una property nel pom padre del
 
 **Verifica.** Test di regressione dei 5 moduli verdi. `dependency:tree` coerente con VegaModels-All.
 
+**STATO 21/11/2026: APERTO.** Le dipendenze sono ancora LogPMeylan 1.1.5 e LogPALogP 1.0.1 nei 5 moduli, mentre
+VegaModels-All usa 1.1.6 e 1.0.2.
+
 ## 7. MEDIA: log4j 2.18 al posto del 2.24.3 del core in VegaModels-All
 **Problema.** Nell'aggregato, `log4j-api` e `log4j-core` 2.18.0 (portati dalle versioni locali vecchie di TPOOberon e
 dei modelli LogP) vincono sul log4j-api 2.24.3 del core. La GUI gira quindi sull'API 2.18 con un core compilato per
@@ -183,6 +231,9 @@ la 2.24.
   `dependencyManagement`, oppure con un BOM `log4j-bom`.
 
 **Verifica.** Classpath di VegaModels-All con un solo log4j-api, alla versione 2.24.3.
+
+**STATO 21/11/2026: FATTO** grazie al punto 2: nel classpath di VegaModels-All 1.3.0 c'è un solo `log4j-api`, 2.24.3,
+e nessun `log4j-core` 2.18. Il `dependencyManagement` su log4j non è stato aggiunto (resta un'opzione per la GUI).
 
 ## 8. MEDIA: ambiente Python da 1,3 GB, solo Windows
 **Problema.** `InSilico:VegaPythonEnv-Global:1.0.0` è un jar da 1,3 GB con dentro un ambiente conda-pack per Windows
@@ -206,16 +257,33 @@ quindi:
 Linux.
 
 ## 9. MEDIA: weka 3.5.8 con un'unica sorgente
-**Problema.** DevtoxCaesar usa `weka:weka:3.5.8` (2008), che non è su Maven Central. Ora è stato ripubblicato sul
-Nexus ProtoQSAR, che è diventato la sua unica sorgente.
+**STATO: FATTO il 25/11/2026.** weka non è più dichiarata da nessun modulo: DevtoxCaesar 2.2.0 porta la foresta
+addestrata come risorsa e predice da sé.
 
-**Soluzione.**
-- Documentare nel pom del modulo che l'artefatto è ospitato solo sul Nexus ProtoQSAR (c'è già un commento simile).
-- Tenere un backup del jar.
-- A lungo termine, valutare se il modello serializzato si può caricare con `nz.ac.waikato.cms.weka:weka-stable`
-  (3.8.x, su Central). Non è garantito: la serializzazione Java di weka cambia fra versioni.
+**Problema.** DevtoxCaesar usava `weka:weka:3.5.8` (2008), che non è su Maven Central. Era stato ripubblicato sul
+Nexus ProtoQSAR, che ne era diventato l'unica sorgente.
 
-**Verifica.** Una build con `.m2` pulito (punto 2) che scarica weka da Nexus.
+Scavando è emerso il problema vero: **nel modulo non c'era nessun modello addestrato**. `modelRandomForest`
+chiamava `buildClassifier` nel costruttore, cioè riaddestrava la random forest a ogni istanziazione del modello
+partendo da `sel18_EPA_training.arff`. Oltre al costo, questo legava le predizioni non solo a weka ma anche alla
+libreria in virgola mobile della JVM che eseguiva l'addestramento.
+
+**Soluzione adottata.** Il seed era fisso (`-I 10 -K 0 -S 1 -depth 12`), quindi la foresta era estraibile una volta
+sola:
+- lo strumento `VEGA-models-human/tools/weka-forest-dump` (fuori dal reactor, unico posto dove weka resta
+  dichiarata) percorre il modello addestrato per reflection e lo scrive in
+  `VegaModels-DevtoxCaesar/src/main/resources/data/forest_devtox_caesar.txt`, 672 nodi su 10 alberi;
+- `insilico.devtox_caesar.model.DecisionForest` legge quella risorsa e riproduce esattamente la predizione di weka
+  (distribuzione della foglia non rinormalizzata, media sugli alberi normalizzata salvo somma nulla entro 1e-6,
+  argmax con il pareggio al primo indice);
+- lo stesso strumento ha confrontato le due implementazioni bit a bit su tutto il training set e su 200.000
+  istanze generate, comprese le soglie di split e i valori immediatamente intorno: nessuna differenza.
+
+Scartata la strada PMML + jPMML usata dagli altri 16 moduli: la regola di combinazione di jPMML non è garantita
+identica a quella di weka, e qui serviva l'identità bit a bit.
+
+**Verifica.** Fatta: `mvn test -Pregression -pl VegaModels-DevtoxCaesar` verde **senza rigenerare i golden**
+(292 molecole `ts` + 601 `core`), e build + regressione verdi con `~/.m2/repository/weka` rinominato.
 
 ## 10. MEDIA: Guava 30 vince sul 33.6 del core
 **Problema.** Negli 80 moduli che usano Core-Aux viene risolta guava 30.0-jre (portata da pmml-evaluator, a profondità
@@ -230,6 +298,10 @@ un'altra versione di Maven.
 - Aggiornare Maven sulla macchina di build a 3.9.x.
 
 **Verifica.** `dependency:build-classpath` di un modulo con Core-Aux mostra guava 33.6.0-jre.
+
+**STATO 21/11/2026: APERTO, e ancora vero.** Il core passa a guava 33.8.0-jre con la pulizia di 1.3.24
+(`docs/core-cleanup.md`), ma nel classpath di VegaModels-All 1.3.0 si risolve ancora **guava 30.0-jre**: nell'aggregato,
+e quindi nella GUI, CDK gira sulla 30. L'aggiornamento di Guava nel core vale solo per chi usa il core da solo.
 
 ## 11. BASSA: slf4j vecchio imposto da Coral
 **Problema.** Coral 2.2 dichiara `slf4j-api:1.7.30` e `slf4j-simple:1.6.1` (2010), che vincono in 18 moduli Coral. Nei
@@ -251,8 +323,13 @@ xercesImpl 2.12.2 in `dependencyManagement`.
 **Verifica.** Test golden del core e regressione di un campione di modelli verdi, controllando quelli che leggono
 XML/PMML.
 
+**STATO 21/11/2026: IN PARTE.** xalan è escluso da `cdk-bundle` nella pulizia del core (1.3.24 ripubblicato, vedi
+`docs/core-cleanup.md`) e non compare più nel classpath di VegaModels-All. xercesImpl 2.8.0 resta: escluderlo cambia il
+parser XML di tutto il core, quindi è stato lasciato fuori dalla pulizia (eventualmente un rilascio minor a parte).
+
 ## 13. BASSA: import accidentali di javassist
-**STATO: FATTO il 20/11/2026.** Rimossi i 3 import; i moduli compilano (`test-compile`). Non committato.
+**STATO: FATTO il 20/11/2026.** Rimossi i 3 import; i moduli compilano (`test-compile`). Committato (verificato il
+21/11: nessun `javassist.runtime.Desc` nei modelli).
 
 **Problema.** `import javassist.runtime.Desc;` inutilizzato in:
 - `VegaModels-EyeIrritation/.../ismEyeIrritation.java:13`;
@@ -266,7 +343,8 @@ Compilano solo perché javassist arriva in modo transitivo dal core.
 **Verifica.** I moduli compilano.
 
 ## 14. BASSA: `LATEST` nel plugin asciidoctor
-**STATO: FATTO il 20/11/2026.** `LATEST` si risolveva in **4.1.0-RC1**, una release candidate. Fissato a 2.0.5.RELEASE (compatibile con asciidoctor-maven-plugin 1.5.8) nei 4 pom padre; `package` verde su un modulo per repository. Nessun repository ha file `.adoc`: il plugin non produce nulla e si può valutare di toglierlo del tutto. I pom padre cambiati richiedono una nuova versione al rilascio (oggi 1.1). Non committato.
+**STATO: FATTO il 20/11/2026.** `LATEST` si risolveva in **4.1.0-RC1**, una release candidate. Fissato a 2.0.5.RELEASE (compatibile con asciidoctor-maven-plugin 1.5.8) nei 4 pom padre; `package` verde su un modulo per repository. Nessun repository ha file `.adoc`: il plugin non produce nulla e si può valutare di toglierlo del tutto. I pom padre cambiati richiedono una nuova versione al rilascio (oggi 1.1). Committato (verificato il 21/11:
+2.0.5.RELEASE nei 4 pom padre).
 
 **Problema.** `spring-restdocs-asciidoctor` ha versione `LATEST` nel plugin asciidoctor dei pom padre di ecotox, fate,
 other e properties, anche nei padri già pubblicati. La build non è riproducibile e può rompersi all'uscita di una
@@ -277,7 +355,7 @@ nuova versione.
 **Verifica.** `mvn -o validate` sui 4 repository.
 
 ## 15. BASSA: Lombok in scope compile
-**STATO: FATTO il 20/11/2026.** Scope `provided` nei 5 moduli; compilano e Lombok non è più nel classpath di runtime. Non committato.
+**STATO: FATTO il 20/11/2026.** Scope `provided` nei 5 moduli; compilano e Lombok non è più nel classpath di runtime. Committato (verificato il 21/11).
 
 **Problema.** In FishLC50, FishNOEC, MoaEpa e ZebrafishCoral Lombok 1.18.44 ha scope `compile`; in FatheadEPA non ha
 scope, quindi è comunque compile. Così il jar di Lombok finisce nel classpath di runtime della GUI.
@@ -302,7 +380,7 @@ SteroidogenesisEDScreen, TissueBloodIneris) verdi.
 
 ## Cose verificate e a posto
 - **Librerie interne raggiungibili su Nexus:** Core-Aux 1.0, Coral 2.2, NRMEA 1.0, ToxTreeWrapper 1.0, PadelAdapter 0.3,
-  PadelFullLib 1.1, VegaPythonEnv-Global 1.0.0, weka 3.5.8.
+  PadelFullLib 1.1, VegaPythonEnv-Global 1.0.0 (weka 3.5.8 non serve più, vedi il punto 9).
 - **Nei sorgenti dei moduli non ci sono:**
   - dipendenze `system` o `systemPath`;
   - range di versione;
