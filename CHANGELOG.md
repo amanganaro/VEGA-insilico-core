@@ -21,9 +21,11 @@ remains and it lives here.
   descriptors of a molecule do not depend on what is computed with it. The guarantee holds within one installation;
   see the README.
 - `VegaFolders.cddd()` becomes `VegaFolders.cddd(String)`, taking the versioned name.
-- **Predictions can change** slightly: the descriptors differ from the TensorFlow ones by at most 3.2e-06. Measured
-  in VEGA-python-models, no predicted class changes; a voting model (ace-ontox) moves its probability by a few votes
-  out of 350.
+- **Predictions can change** slightly: the descriptors differ from the TensorFlow ones by at most 3.2e-06. On the
+  training sets and the golden dataset of the 29 models that use them, four molecules change class, all within 0.02
+  of the 0.5 boundary: three of ACE_ONTOX and one of BMP_ONTOX. Details in the CHANGELOG of VEGA-python-models.
+- Test-jar: the reference files written by the model regression name the model version in their metadata line
+  (`model=<version>`), read from the model XML.
 
 ## 1.3.25 - 2026-11-22
 
