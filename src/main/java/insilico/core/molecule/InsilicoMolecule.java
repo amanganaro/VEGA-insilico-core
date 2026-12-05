@@ -67,7 +67,7 @@ public class InsilicoMolecule implements Serializable, Cloneable {
     }
 
     /**
-     * Clear all cached information except the molecule's structure and its ring sets
+     * Clear all cached information except the molecule's structure
      */
     public void ClearCachePreserveStructure() {
         MoleculeCache.ClearCachePreserveStructure();
@@ -102,7 +102,7 @@ public class InsilicoMolecule implements Serializable, Cloneable {
     }
 
     public double GetMolecularWeight() throws InvalidMoleculeException {
-        return MoleculeCache.GetMolecularWeight(SMILES, explicitHydrogen);
+        return MoleculeCache.GetMolecularWeight(SMILES);
     }
 
     public RingSet GetSSSR() throws InvalidMoleculeException {
@@ -407,8 +407,11 @@ public class InsilicoMolecule implements Serializable, Cloneable {
 
 
     /**
-     * Sets the SMILES for the molecule together with its given CDK structure..
-     *
+     * Sets the SMILES for the molecule together with its given CDK structure.
+     * The provided structure (IAtomContainer) should be provided without explicit hydrogen atoms (within the core,
+     * this always happens, the method is called after SMILES or MDL parsing, where the molecule is always
+     * normalized including stripping explicit Hs). Some rare cases (like isotopes) still have some explicit H atoms
+     * in the structure, but they still count as H-depleted structures for our purposes.
      *
      * @param newSMILES SMILES for the molecule
      * @param structure CDK structure for the molecule
@@ -416,11 +419,8 @@ public class InsilicoMolecule implements Serializable, Cloneable {
     public void SetSMILESAndStructure(String newSMILES, IAtomContainer structure) {
         this.SMILES = newSMILES;
         MoleculeCache.ClearCache();
-
         MoleculeCache.SetStructure(structure);
-        if(newSMILES.contains("H"))
-            this.explicitHydrogen = true;
-//        MoleculeCache.SetStructure(newSMILES);
+        this.explicitHydrogen = false;
     }
 
 
@@ -489,8 +489,14 @@ public class InsilicoMolecule implements Serializable, Cloneable {
      * @param ExplicitHydrogen the ExplicitHydrogen flag to set
      */
     public void SetExplicitHydrogen(boolean ExplicitHydrogen) {
-        this.explicitHydrogen = ExplicitHydrogen;
-        this.ClearCache();
+
+        if (ExplicitHydrogen != this.explicitHydrogen) {
+            this.explicitHydrogen = ExplicitHydrogen;
+            // we clear the cache but keep the structures (H-depleted and H-filled structures are maintained in separate
+            // cached objects). This way we are sure no matrix or SSSR calculated previously on a different H status is
+            // stored in the cache.
+            this.ClearCachePreserveStructure();
+        }
     }
 
     public String getInputSMILES() {

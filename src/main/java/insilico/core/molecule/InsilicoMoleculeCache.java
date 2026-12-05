@@ -45,6 +45,7 @@ public class InsilicoMoleculeCache implements Serializable, Cloneable {
     private static final long serialVersionUID = 1L;
 
     private IAtomContainer structure;
+    private IAtomContainer structureExplicitH;
     private RingSet SSSR;
     private RingSet allRings;
     private ArrayList<MoleculeMatrix> matrices;
@@ -61,14 +62,15 @@ public class InsilicoMoleculeCache implements Serializable, Cloneable {
     public final void ClearCache() {
         ClearCachePreserveStructure();
         structure = null;
-        SSSR = null;
-        allRings = null;
+        structureExplicitH = null;
     }
 
     /**
      * Reset class for object's properties. Doesn't delete structure's data
      */
     public final void ClearCachePreserveStructure() {
+        SSSR = null;
+        allRings = null;
         matrices = new ArrayList<>();
         structuralAlerts = new AlertList();
         similarityDescriptors = null;
@@ -87,16 +89,20 @@ public class InsilicoMoleculeCache implements Serializable, Cloneable {
         this.structure = newStructure;
     }
 
-    public void SetStructure(String newSMILES) throws InvalidMoleculeException {
-        this.structure = GetStructure(newSMILES, newSMILES.contains("H"));
-    }
-
-    public double GetMolecularWeight(String SMILES, boolean explicitHydrogen) throws InvalidMoleculeException {
+    /**
+     * Calculates the MW (correct value, not scaled) for the molecule. Uses the stored value, or calculate and store it
+     * here if found null.
+     *
+     * @param SMILES
+     * @return
+     * @throws InvalidMoleculeException
+     */
+    public double GetMolecularWeight(String SMILES) throws InvalidMoleculeException {
 
         if (MW != null)
             return MW;
 
-        IAtomContainer m = this.GetStructure(SMILES, explicitHydrogen);
+        IAtomContainer m = this.GetStructure(SMILES, false);
 
         int nSK = m.getAtomCount();
         iBasicWeight ws = new WeightsMass();
@@ -111,20 +117,23 @@ public class InsilicoMoleculeCache implements Serializable, Cloneable {
             sum += weights[i];
         }
 
-        // If H are implicit, calculate them
-        if (!explicitHydrogen) {
-            int nH = 0;
-            for (int i=0; i<nSK; i++)
-                nH += m.getAtom(i).getImplicitHydrogenCount();
-            sum += nH * ws.getWeight("H");
-        }
+        // The H-depleted structure is used, so the H are implicit counts on the atoms. The only H still present as
+        // atoms are the ones kept by removeHydrogens (isotopes, charged H, H2, bridging H): their weight is already in
+        // the sum above and their own implicit count is zero, so nothing is counted twice.
+        int nH = 0;
+        for (int i=0; i<nSK; i++)
+            nH += Manipulator.CountImplicitHydrogens(m.getAtom(i));
+        sum += nH * ws.getWeight("H");
 
         this.MW = sum;
         return MW;
     }
 
     /**
-     * Get stored IAtomContainer's object about structure.
+     * Get the IAtomContainer for the current molecule. The stored structure is provided, or calculated and stored here
+     * if found null. H-depleted and H-filled structures are stored separately, the flag explicitHydrogen tells which
+     * should be used.
+     *
      * @param SMILES
      * @param explicitHydrogen
      * @return
@@ -132,30 +141,38 @@ public class InsilicoMoleculeCache implements Serializable, Cloneable {
      */
     public IAtomContainer GetStructure(String SMILES, boolean explicitHydrogen) throws InvalidMoleculeException {
 
-        if (structure != null) {
-            return structure;
-        }
+        if (!explicitHydrogen) {
 
-        try {
-            structure = SmilesMolecule.CreateCDKMolecule(SMILES, new InsilicoMoleculeMessages());
-        } catch (MoleculeConversionException ex) {
-            structure = null;
-            String err = String.format(StringSelectorCore.getString("ismolecule_failed_normalization"), SMILES);
-            log.warn(err);
-            throw new InvalidMoleculeException(err);
-        }
+            if (structure != null) {
+                return structure;
+            }
 
-        if (explicitHydrogen) {
             try {
-                structure = Manipulator.AddHydrogens(structure);
-            } catch (GenericFailureException ex) {
-                structure = null;
+                structure = SmilesMolecule.CreateCDKMolecule(SMILES, new InsilicoMoleculeMessages());
+            } catch (MoleculeConversionException ex) {
                 String err = String.format(StringSelectorCore.getString("ismolecule_failed_normalization"), SMILES);
                 log.warn(err);
                 throw new InvalidMoleculeException(err);
             }
+
+            return structure;
+
+        } else {
+
+            if (structureExplicitH != null) {
+                return structureExplicitH;
+            }
+
+            try {
+                structureExplicitH = Manipulator.AddHydrogens(GetStructure(SMILES, false));
+            } catch (GenericFailureException ex) {
+                String err = String.format(StringSelectorCore.getString("ismolecule_failed_normalization"), SMILES);
+                log.warn(err);
+                throw new InvalidMoleculeException(err);
+            }
+
+            return structureExplicitH;
         }
-        return structure;
     }
 
 

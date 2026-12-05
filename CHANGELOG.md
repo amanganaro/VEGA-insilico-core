@@ -7,7 +7,8 @@ remains and it lives here.
 ## 1.4.0 - 2026-12-05
 
 First published on 2026-12-04, published again with the same version on 2026-12-05 with the Python environment
-resolver below, and again with the environment rename below, before anyone used it.
+resolver below, again with the environment rename below, and again with the molecular weight fix below, before
+anyone used it.
 
 - The Python environment is now **`VEGA_global_V4`**, and it no longer carries TensorFlow. The
   `tensorflow==2.10.0` line of the environment file was dead weight: no model script imports TensorFlow or Keras,
@@ -52,6 +53,19 @@ resolver below, and again with the environment rename below, before anyone used 
 - The resolver does not change predictions: the regression of the 29 Python models is identical.
 - Test-jar: the reference files written by the model regression name the model version in their metadata line
   (`model=<version>`), read from the model XML.
+- **Molecular weight fix.** `InsilicoMolecule.GetMolecularWeight()` lost every hydrogen of the molecule when its
+  SMILES contained the letter `H`: `SetSMILESAndStructure` took that as a sign of explicit hydrogen atoms, also for
+  the `H` of `[Hg]`, while the normalization had already made them implicit, so the implicit counts were skipped.
+  Molecules whose canonical SMILES has `[nH]`, `[NH+]`, `[Hg]` and the like got the mass of the heavy atoms only
+  (serotonin 164.12 instead of about 176.2). The explicit hydrogen flag is no longer guessed from the SMILES: the
+  structure given to `SetSMILESAndStructure` is H-depleted and the flag starts false. The molecule cache keeps the
+  H-depleted and the H-filled structure apart, the H-filled one derived from the other; `SetExplicitHydrogen` only
+  chooses which one is used, and clears the data computed from the structure (rings, matrices, basic descriptors)
+  only when the flag actually changes. The molecular weight is always computed on the H-depleted structure and no
+  longer depends on the flag. `InsilicoMoleculeCache.SetStructure(String)`, unused, is removed.
+- **Results can change** where a model uses the Core molecular weight: among the models, only DaphniaDemetra, whose
+  mg/L prediction and Molecular Weight column change for the molecules above (the -log(mol/l) prediction does not).
+  `TrainingSet.Build` stores the same value in the training set molecular weights.
 
 ## 1.3.25 - 2026-11-22
 
