@@ -9,7 +9,9 @@ import java.nio.file.Paths;
  * Single place that knows where VEGA keeps its files on the user's machine.
  * <p>
  * Everything lives under one root folder, {@code ~/vega-gui} by default, with one subfolder per kind of content (see
- * {@link VegaFolder}). The root can be moved with the system property {@value #ROOT_PROPERTY} or, if that is not set,
+ * {@link VegaFolder}) and a few files directly in the root (see {@link VegaFile}): the user settings, the record of the
+ * application that prepared the folder ({@link VegaInstallation}) and the lock that keeps two processes from
+ * installing at the same time ({@link VegaLock}). The root can be moved with the system property {@value #ROOT_PROPERTY} or, if that is not set,
  * with the environment variable {@value #ROOT_ENV_VARIABLE}. This is useful when the user name contains a space, which
  * conda does not support, and in tests, which can work in a temporary folder.
  * <p>
@@ -62,6 +64,27 @@ public final class VegaFolders {
         }
     }
 
+    /** The files kept directly in the root, each with its name. */
+    public enum VegaFile {
+        /** Settings chosen by the user, read by the application at start-up. */
+        SETTINGS("vega.cfg"),
+        /** Which application version last prepared the root, see {@link VegaInstallation}. */
+        VERSION("vega.properties"),
+        /** Lock file that keeps two processes from installing in the root at the same time, see {@link VegaLock}. */
+        LOCK(".vega-lock");
+
+        private final String fileName;
+
+        VegaFile(String fileName) {
+            this.fileName = fileName;
+        }
+
+        /** @return the name of the file in the root */
+        public String getFileName() {
+            return fileName;
+        }
+    }
+
     private VegaFolders() {
     }
 
@@ -86,6 +109,14 @@ public final class VegaFolders {
      */
     public static Path get(VegaFolder folder) {
         return root().resolve(folder.getRelativePath());
+    }
+
+    /**
+     * @param file a file of the root
+     * @return its absolute path; neither the file nor the root is created
+     */
+    public static Path get(VegaFile file) {
+        return root().resolve(file.getFileName());
     }
 
     /**

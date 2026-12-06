@@ -4,6 +4,7 @@ import insilico.core.exception.PythonEnvironemntFailedException;
 import insilico.core.model.runner.iInsilicoModelRunnerMessenger;
 import insilico.core.tools.utils.GeneralUtilities;
 import insilico.core.tools.utils.VegaFolders;
+import insilico.core.tools.utils.VegaLock;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.SystemUtils;
 
@@ -189,6 +190,21 @@ public final class PythonEnvironments {
         if (PREPARED.contains(env) && locate(env).isPresent()) {
             return true;
         }
+        // held from the check to the end of the installation, so that another process sharing the VEGA root neither
+        // extracts nor creates the same environment at the same time
+        VegaLock.Hold hold;
+        try {
+            hold = VegaLock.acquire();
+        } catch (IOException ex) {
+            log.error("Unable to lock the VEGA folder to prepare the Python environment {}: {}", env, ex.getMessage());
+            throw new PythonEnvironemntFailedException(ex.getMessage());
+        }
+        try (hold) {
+            return prepareHoldingLock(env, environmentFile, messenger);
+        }
+    }
+
+    private static boolean prepareHoldingLock(String env, Path environmentFile, iInsilicoModelRunnerMessenger messenger) {
         try {
             Communication communication = new Communication();
 

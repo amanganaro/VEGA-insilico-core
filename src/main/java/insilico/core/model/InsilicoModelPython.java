@@ -14,6 +14,7 @@ import insilico.core.tools.utils.FileUtilities;
 import insilico.core.tools.utils.GeneralUtilities;
 import insilico.core.tools.utils.VegaFolders;
 import insilico.core.tools.utils.VegaFolders.VegaFolder;
+import insilico.core.tools.utils.VegaLock;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 
@@ -199,7 +200,28 @@ public abstract class InsilicoModelPython extends InsilicoModel implements iInsi
         return result;
     }
 
+    /**
+     * Extracts the zip of this model into its folder under {@link VegaFolder#MODELS}, unless the folder is already
+     * there. The check and the extraction are done holding {@link VegaLock}, so that another process sharing the
+     * VEGA root does not extract the same folder at the same time or use it while it is being written.
+     *
+     * @throws InitFailurePythonException if the zip cannot be extracted, or the lock cannot be taken
+     * @throws PythonModelResourceNotFoundException if the zip is not on the classpath
+     */
     public void setSupportFiles() throws InitFailurePythonException, PythonModelResourceNotFoundException {
+        VegaLock.Hold hold;
+        try {
+            hold = VegaLock.acquire();
+        } catch (IOException ex) {
+            log.error("Unable to lock the VEGA folder to extract {}: {}", resourceFileZip, ex.getMessage());
+            throw new InitFailurePythonException(ex.getMessage());
+        }
+        try (hold) {
+            extractSupportFiles();
+        }
+    }
+
+    private void extractSupportFiles() throws InitFailurePythonException, PythonModelResourceNotFoundException {
         try {
             File f = new File(pathToExternalFolder.toString());
             if (!f.exists()) {

@@ -17,8 +17,30 @@ creates the folders when needed and removes them on uninstallation.
 ├── models/<modelRef>/     scripts and data files of the Python models
 ├── descriptors/cddd_<v>/ scripts, environment files and trained encoder of the CDDD descriptors
 ├── padel/                 PaDEL descriptor service
-└── temp/                  temporary files
+├── temp/                  temporary files
+├── vega.cfg               settings chosen by the user, read by the application
+├── vega.properties        the application that last prepared the folder (VegaInstallation)
+└── .vega-lock             lock held while installing (VegaLock)
 ```
+
+Three files live directly in the root, named by `VegaFolders.VegaFile`:
+
+- `vega.cfg` holds the settings of the user. Its keys belong to the application (the GUI documents them in the file
+  itself); the Core only names the file.
+- `vega.properties` records the application name, version and build variant, the Core version, and when the folder
+  was first prepared and last updated. `VegaInstallation.update(name, version, variant)`, called by the application
+  at start-up before any model is built, compares it with the running application: when the version or the variant
+  differs, or the file is missing, it discards `models/` and `descriptors/`, which the models extract again from the
+  jar. Those folders are extracted only when missing, so without this a release shipping a different archive under
+  the same name would keep the old files. The Python environments and conda are never touched: they are large, and an
+  environment that changes gets a new name. A folder is discarded by moving it to `temp/` in one step, so a folder
+  with a file in use (Windows) stays whole; the version is then not recorded and the next start tries again.
+- `.vega-lock` keeps two processes sharing the root (the GUI and the regression tests of a model module, two GUIs)
+  from installing at the same time. `VegaLock.acquire()` locks it, waiting for any other holder, and is held from the
+  check to the end of the installation by the model files extraction (`InsilicoModelPython.setSupportFiles`), the
+  CDDD files extraction (`CdddDescriptors.setSupportFiles`), `PythonEnvironments.prepare` and
+  `VegaInstallation.update`. It is reentrant within a JVM; the operating system releases it if the process dies, so
+  no stale lock is left. The file is never deleted.
 
 The root is `~/vega-gui` on every operating system. It contains no space on purpose, because the conda installers do
 not accept paths with spaces. It can be moved with the system property `-Dvega.home=<path>` or, if that is not set,

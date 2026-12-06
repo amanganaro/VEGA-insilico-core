@@ -6,6 +6,7 @@ import insilico.core.model.runner.iInsilicoModelRunnerMessenger;
 import insilico.core.tools.utils.FileUtilities;
 import insilico.core.tools.utils.VegaFolders;
 import insilico.core.tools.utils.VegaFolders.VegaFolder;
+import insilico.core.tools.utils.VegaLock;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 
@@ -187,6 +188,22 @@ public class CdddDescriptors {
      * @throws PythonModelResourceNotFoundException if the zip is not on the classpath
      */
     public void setSupportFiles() throws InitFailurePythonException {
+        // held from the check to the cleanup of old versions, so that another process sharing the VEGA root neither
+        // extracts the same folder at the same time nor deletes what this one is using
+        VegaLock.Hold hold;
+        try {
+            hold = VegaLock.acquire();
+        } catch (IOException ex) {
+            log.error("Unable to lock the VEGA folder to extract {}: {}", RESOURCE_ZIP, ex.getMessage());
+            throw new InitFailurePythonException(ex.getMessage());
+        }
+        try (hold) {
+            extractSupportFiles();
+            removeObsoleteVersions();
+        }
+    }
+
+    private void extractSupportFiles() throws InitFailurePythonException {
 
         try {
 
@@ -239,8 +256,6 @@ public class CdddDescriptors {
             log.error("CDDD support files not extracted: {}", ex.getMessage());
             throw new InitFailurePythonException(ex.getMessage());
         }
-
-        removeObsoleteVersions();
     }
 
     /** @return true if the folder of this CDDD version holds the script and the encoder weights */

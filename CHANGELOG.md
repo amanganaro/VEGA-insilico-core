@@ -4,6 +4,27 @@ History of the InSilico Core library. Until version 1.3.21 it was kept in `src/m
 which also carried the version number; the version is now taken from the pom at build time, so only the history
 remains and it lives here.
 
+## 1.4.1 - not released yet
+
+Nothing here changes a prediction.
+
+- **Lock on the VEGA root.** `VegaLock` locks `<root>/.vega-lock`, so two processes sharing the root (the GUI and the
+  regression tests of a model module, two GUIs) no longer install at the same time. Before, both could find a folder
+  missing and extract it together, or one could run a model from a folder the other was still writing. The lock is
+  held from the check to the end of the installation by the model files extraction
+  (`InsilicoModelPython.setSupportFiles`), the CDDD files extraction and cleanup (`CdddDescriptors.setSupportFiles`)
+  and `PythonEnvironments.prepare`. A second process waits and logs that it is waiting. The lock is reentrant within
+  a JVM, and the operating system releases it if the process dies.
+- **Record of the installed version.** `VegaInstallation.update(name, version, variant)` writes
+  `<root>/vega.properties`: application name, version and build variant, Core version, and the dates the folder was
+  first prepared and last updated. The application calls it at start-up. When the version or the variant changes,
+  or the file is missing, `models/` and `descriptors/` are discarded and the models extract them again. Until now
+  they were extracted only when missing, so a release shipping a different archive under the same name kept the old
+  files. The Python environments and conda are never touched. A folder holding a file in use (Windows) is left
+  whole and the version is not recorded, so the next start tries again.
+- `VegaFolders.VegaFile` names the files kept directly in the root: `vega.cfg` (user settings, owned by the
+  application), `vega.properties` and `.vega-lock`.
+
 ## 1.4.0 - 2026-12-05
 
 First published on 2026-12-04, published again with the same version on 2026-12-05 with the Python environment
