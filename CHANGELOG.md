@@ -24,6 +24,13 @@ Nothing here changes a prediction.
   whole and the version is not recorded, so the next start tries again.
 - `VegaFolders.VegaFile` names the files kept directly in the root: `vega.cfg` (user settings, owned by the
   application), `vega.properties` and `.vega-lock`.
+- **Uninstallation removes everything of VEGA.** `VegaFolders.removeAll()` replaces `removeAll(boolean includeLogs)`.
+  It holds the lock and deletes every VEGA folder and file, logs and settings included, then the lock file and the
+  root if nothing else is left. Files that are not part of VEGA are still never deleted, which matters when the root
+  has been moved to a folder holding something else. Deletion goes on after a failure and reports the first one.
+  The logs used to survive the uninstallation: deleting a folder loaded `FileUtilities`, whose logger started log4j
+  again after the application had shut it down, and the reopened log file could not be deleted. `VegaFolders` now
+  deletes through commons-io directly, and `VegaLock` takes its logger only when it has something to log.
 
 ## 1.4.0 - 2026-12-05
 

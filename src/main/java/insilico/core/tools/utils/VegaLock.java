@@ -1,7 +1,8 @@
 package insilico.core.tools.utils;
 
 import insilico.core.tools.utils.VegaFolders.VegaFile;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -33,7 +34,6 @@ import java.util.concurrent.locks.ReentrantLock;
  * The lock file is never deleted: deleting it while another process holds a lock on it would let a third process lock
  * a new file with the same name.
  */
-@Slf4j
 public final class VegaLock {
 
     /** Exclusion among the threads of this JVM, and count of the nested holds. */
@@ -46,6 +46,14 @@ public final class VegaLock {
     private static FileLock fileLock;
 
     private VegaLock() {
+    }
+
+    /**
+     * The logger is taken only when there is something to log (a wait, a failure): taking it starts log4j, and the
+     * uninstallation acquires this lock after shutting the logging down, to delete the log file.
+     */
+    private static Logger log() {
+        return LoggerFactory.getLogger(VegaLock.class);
     }
 
     /**
@@ -108,10 +116,10 @@ public final class VegaLock {
         try {
             FileLock locked = opened.tryLock();
             if (locked == null) {
-                log.info("Another VEGA process is installing files in {}: waiting for it to finish.",
+                log().info("Another VEGA process is installing files in {}: waiting for it to finish.",
                         file.getParent());
                 locked = opened.lock();
-                log.info("The other VEGA process has finished: going on.");
+                log().info("The other VEGA process has finished: going on.");
             }
             channel = opened;
             fileLock = locked;
@@ -127,14 +135,14 @@ public final class VegaLock {
                 fileLock.release();
             }
         } catch (IOException ex) {
-            log.warn("Unable to release the lock on {}: {}", VegaFolders.get(VegaFile.LOCK), ex.getMessage());
+            log().warn("Unable to release the lock on {}: {}", VegaFolders.get(VegaFile.LOCK), ex.getMessage());
         } finally {
             try {
                 if (channel != null) {
                     channel.close();
                 }
             } catch (IOException ex) {
-                log.warn("Unable to close {}: {}", VegaFolders.get(VegaFile.LOCK), ex.getMessage());
+                log().warn("Unable to close {}: {}", VegaFolders.get(VegaFile.LOCK), ex.getMessage());
             }
             channel = null;
             fileLock = null;

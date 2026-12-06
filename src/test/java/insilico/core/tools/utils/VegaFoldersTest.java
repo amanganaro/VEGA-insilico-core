@@ -1,6 +1,7 @@
 package insilico.core.tools.utils;
 
 import insilico.core.tools.utils.VegaFolders.VegaFolder;
+import insilico.core.tools.utils.VegaFolders.VegaFile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -115,43 +116,53 @@ class VegaFoldersTest {
         assertThat(temp.resolve("other")).doesNotExist();
     }
 
-    @Test
-    void removeAllKeepsTheLogsWhenAsked() throws Exception {
+    /** Fills the root with every folder and every file VEGA knows, the lock file included. */
+    private void fillRoot() throws Exception {
         for (VegaFolder folder : VegaFolder.values()) {
-            VegaFolders.ensure(folder);
+            Files.writeString(VegaFolders.ensure(folder).resolve("content.txt"), "x");
         }
-        Files.writeString(VegaFolders.get(VegaFolder.LOGS).resolve("vega.log"), "log");
-
-        VegaFolders.removeAll(false);
-
-        for (VegaFolder folder : VegaFolder.values()) {
-            if (folder == VegaFolder.LOGS) {
-                assertThat(VegaFolders.get(folder).resolve("vega.log")).exists();
-            } else {
-                assertThat(VegaFolders.get(folder)).doesNotExist();
-            }
+        for (VegaFile file : VegaFile.values()) {
+            Files.writeString(VegaFolders.get(file), "x");
         }
     }
 
     @Test
-    void removeAllWithTheLogsDeletesTheRootWhenNothingElseIsLeft() throws Exception {
-        VegaFolders.ensure(VegaFolder.LOGS);
-        VegaFolders.ensure(VegaFolder.CONDA);
+    void removeAllDeletesEverythingOfVegaAndTheRoot() throws Exception {
+        fillRoot();
 
-        VegaFolders.removeAll(true);
+        VegaFolders.removeAll();
 
         assertThat(VegaFolders.root()).doesNotExist();
     }
 
     @Test
     void removeAllNeverDeletesFilesItDoesNotKnow() throws Exception {
-        VegaFolders.ensure(VegaFolder.MODELS);
+        fillRoot();
         Path userFile = VegaFolders.root().resolve("notes.txt");
         Files.writeString(userFile, "mine");
 
-        VegaFolders.removeAll(true);
+        VegaFolders.removeAll();
 
         assertThat(userFile).exists();
-        assertThat(VegaFolders.get(VegaFolder.MODELS)).doesNotExist();
+        for (VegaFolder folder : VegaFolder.values()) {
+            assertThat(VegaFolders.get(folder)).doesNotExist();
+        }
+        for (VegaFile file : VegaFile.values()) {
+            assertThat(VegaFolders.get(file)).doesNotExist();
+        }
+    }
+
+    @Test
+    void removeAllLeavesTheLockFileAndTheRootWhileTheCallerHoldsTheLock() throws Exception {
+        fillRoot();
+
+        try (VegaLock.Hold hold = VegaLock.acquire()) {
+            VegaFolders.removeAll();
+            assertThat(VegaFolders.get(VegaFile.LOCK)).exists();
+            assertThat(VegaFolders.get(VegaFile.SETTINGS)).doesNotExist();
+            assertThat(VegaFolders.get(VegaFolder.LOGS)).doesNotExist();
+        }
+        VegaFolders.removeAll();
+        assertThat(VegaFolders.root()).doesNotExist();
     }
 }

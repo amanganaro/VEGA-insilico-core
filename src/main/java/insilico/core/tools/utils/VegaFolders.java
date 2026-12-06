@@ -1,5 +1,7 @@
 package insilico.core.tools.utils;
 
+import org.apache.commons.io.FileUtils;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -201,33 +203,67 @@ public final class VegaFolders {
             throw new IllegalArgumentException("Refusing to delete the VEGA root folder with remove(): use removeAll()");
         }
         if (Files.exists(checked)) {
-            FileUtilities.deleteFolder(checked.toString());
+            // commons-io directly, not FileUtilities: that class has a logger, and loading it after the logging has
+            // been shut down (as the uninstallation does before deleting the logs) would start log4j again and reopen
+            // the log file
+            FileUtils.deleteDirectory(checked.toFile());
         }
     }
 
     /**
-     * Deletes the content VEGA keeps on the user's machine, as an uninstallation does.
+     * Deletes everything VEGA keeps on the user's machine, as an uninstallation does: every {@link VegaFolder}, logs
+     * included, and every {@link VegaFile}, settings included.
      * <p>
-     * Only the known subfolders are deleted, never other files a user may have put in the root. The root itself is
-     * deleted only when the logs are deleted too and nothing else is left in it.
+     * Only what VEGA knows is deleted, never other files a user may have put in the root, which matters when the root
+     * has been moved to a folder that holds something else. The root itself is deleted when nothing else is left.
+     * <p>
+     * The content is deleted holding {@link VegaLock}, so that no other process is installing meanwhile. The lock file
+     * and the root are deleted after the lock is released, and only if this thread holds no other hold on it. The
+     * caller must stop logging first, since the log file is deleted too; if it acquires the lock before doing so (to
+     * be able to log while waiting for it), it must release it before calling this method, or the lock file and the
+     * root are left in place.
+     * <p>
+     * Deletion goes on after a failure, so that as much as possible is removed; the first failure is then thrown.
      *
-     * @param includeLogs false to keep the {@link VegaFolder#LOGS} folder, so that the uninstallation can keep
-     *                    logging until the end
-     * @throws IOException if a folder cannot be deleted
+     * @throws IOException if something cannot be deleted
      */
-    public static void removeAll(boolean includeLogs) throws IOException {
-        for (VegaFolder folder : VegaFolder.values()) {
-            if (folder != VegaFolder.LOGS || includeLogs) {
-                remove(folder);
-            }
-        }
-        Path root = root();
-        if (includeLogs && Files.isDirectory(root)) {
-            try (var content = Files.list(root)) {
-                if (content.findAny().isEmpty()) {
-                    Files.delete(root);
+    public static void removeAll() throws IOException {
+        IOException failure = null;
+        try (VegaLock.Hold ignored = VegaLock.acquire()) {
+            for (VegaFolder folder : VegaFolder.values()) {
+                try {
+                    remove(folder);
+                } catch (IOException ex) {
+                    failure = failure == null ? ex : failure;
                 }
             }
+            for (VegaFile file : VegaFile.values()) {
+                if (file != VegaFile.LOCK) {
+                    try {
+                        Files.deleteIfExists(get(file));
+                    } catch (IOException ex) {
+                        failure = failure == null ? ex : failure;
+                    }
+                }
+            }
+        }
+        if (!VegaLock.isHeldByCurrentThread()) {
+            Path root = root();
+            try {
+                Files.deleteIfExists(get(VegaFile.LOCK));
+                if (Files.isDirectory(root)) {
+                    try (var content = Files.list(root)) {
+                        if (content.findAny().isEmpty()) {
+                            Files.delete(root);
+                        }
+                    }
+                }
+            } catch (IOException ex) {
+                failure = failure == null ? ex : failure;
+            }
+        }
+        if (failure != null) {
+            throw failure;
         }
     }
 

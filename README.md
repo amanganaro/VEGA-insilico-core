@@ -51,8 +51,10 @@ The name differs on purpose from the folders used by the VEGA releases before th
 folder. The old folders are not migrated nor deleted here; they are removed by the uninstallation procedure of the old
 releases.
 
-Deleting is restricted to the root: `VegaFolders` refuses to remove any path outside it, and an uninstallation removes
-only the subfolders listed above, never other files found in the root.
+Deleting is restricted to the root: `VegaFolders` refuses to remove any path outside it. An uninstallation
+(`VegaFolders.removeAll()`) holds the lock and removes everything listed above, logs and settings included, then the
+lock file and the root itself if nothing else is left. It never removes other files found in the root, which matters
+when the root has been moved to a folder that holds something else.
 
 The PaDEL service is not part of the Core: the application points it at `padel/` through the system property
 `vega.padel.folder` read by PadelAdapter.
