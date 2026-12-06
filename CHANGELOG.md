@@ -31,6 +31,11 @@ Nothing here changes a prediction.
   The logs used to survive the uninstallation: deleting a folder loaded `FileUtilities`, whose logger started log4j
   again after the application had shut it down, and the reopened log file could not be deleted. `VegaFolders` now
   deletes through commons-io directly, and `VegaLock` takes its logger only when it has something to log.
+- **Messages while installing.** `VegaLock.acquire(onWait)` and `VegaInstallation.update(..., onWait)` tell the
+  application when they have to wait for another VEGA, which can last minutes while it extracts a Python environment;
+  the model files extraction, the CDDD descriptors and `PythonEnvironments.prepare` pass their messenger. A Python
+  model now reports when it extracts its files ("Extracting the files of model ..."), which happens for every
+  Python model after a version change and used to leave the previous message on screen.
 
 ## 1.4.0 - 2026-12-05
 

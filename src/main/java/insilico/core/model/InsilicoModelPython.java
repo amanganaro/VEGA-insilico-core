@@ -211,7 +211,7 @@ public abstract class InsilicoModelPython extends InsilicoModel implements iInsi
     public void setSupportFiles() throws InitFailurePythonException, PythonModelResourceNotFoundException {
         VegaLock.Hold hold;
         try {
-            hold = VegaLock.acquire();
+            hold = VegaLock.acquire(messenger == null ? null : messenger::SendMessage);
         } catch (IOException ex) {
             log.error("Unable to lock the VEGA folder to extract {}: {}", resourceFileZip, ex.getMessage());
             throw new InitFailurePythonException(ex.getMessage());
@@ -227,6 +227,9 @@ public abstract class InsilicoModelPython extends InsilicoModel implements iInsi
             if (!f.exists()) {
 
                 log.info("Start to extract the {} file.", resourceFileZip);
+                if (messenger != null) {
+                    messenger.SendMessage("Extracting the files of model " + super.getInfo().getName());
+                }
 
                 InputStream is = getClass().getResourceAsStream("/data/"+resourceFileZip);
                 if (is == null) {

@@ -99,9 +99,11 @@ class VegaLockTest {
         AtomicBoolean firstStillHolding = new AtomicBoolean();
         AtomicBoolean secondEnteredWhileFirstHeld = new AtomicBoolean();
         AtomicReference<Throwable> failure = new AtomicReference<>();
+        AtomicReference<String> waitMessage = new AtomicReference<>();
 
         Thread first = new Thread(() -> {
-            try (VegaLock.Hold hold = VegaLock.acquire()) {
+            try (VegaLock.Hold hold = VegaLock.acquire(message -> failure.set(
+                    new AssertionError("the first thread must not wait: " + message)))) {
                 firstStillHolding.set(true);
                 firstHolds.countDown();
                 releaseFirst.await();
@@ -111,7 +113,7 @@ class VegaLockTest {
             }
         });
         Thread second = new Thread(() -> {
-            try (VegaLock.Hold hold = VegaLock.acquire()) {
+            try (VegaLock.Hold hold = VegaLock.acquire(waitMessage::set)) {
                 secondEnteredWhileFirstHeld.set(firstStillHolding.get());
             } catch (Throwable ex) {
                 failure.set(ex);
@@ -130,5 +132,31 @@ class VegaLockTest {
 
         assertThat(failure.get()).isNull();
         assertThat(secondEnteredWhileFirstHeld.get()).isFalse();
+        assertThat(waitMessage.get()).as("the waiting thread is told").startsWith("Waiting for another VEGA");
+    }
+
+    @Test
+    @Timeout(30)
+    void aFailingWaitMessageDoesNotPreventTheLock() throws Exception {
+        try (VegaLock.Hold outer = VegaLock.acquire()) {
+            Thread other = new Thread(() -> {
+                try (VegaLock.Hold hold = VegaLock.acquire(message -> {
+                    throw new IllegalStateException("window already closed");
+                })) {
+                    // got the lock despite the failing message
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            other.setUncaughtExceptionHandler((t, ex) -> failure.set(ex));
+            other.start();
+            other.join(300);
+            assertThat(other.isAlive()).isTrue();
+            outer.close();
+            other.join(10_000);
+            assertThat(other.isAlive()).isFalse();
+            assertThat(failure.get()).isNull();
+        }
     }
 }

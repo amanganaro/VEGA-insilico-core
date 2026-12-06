@@ -192,7 +192,7 @@ public class CdddDescriptors {
         // extracts the same folder at the same time nor deletes what this one is using
         VegaLock.Hold hold;
         try {
-            hold = VegaLock.acquire();
+            hold = VegaLock.acquire(messenger::SendMessage);
         } catch (IOException ex) {
             log.error("Unable to lock the VEGA folder to extract {}: {}", RESOURCE_ZIP, ex.getMessage());
             throw new InitFailurePythonException(ex.getMessage());

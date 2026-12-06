@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 
 /**
  * Keeps two processes from installing files in the VEGA root folder at the same time.
@@ -90,10 +91,25 @@ public final class VegaLock {
      * @throws IOException if the lock file cannot be created or locked
      */
     public static Hold acquire() throws IOException {
-        JVM_LOCK.lock();
+        return acquire(null);
+    }
+
+    /**
+     * Acquires the lock as {@link #acquire()} does, telling {@code onWait} when it has to wait, so that an application
+     * can show it: a wait for another process can last minutes, while that process extracts a Python environment.
+     *
+     * @param onWait receives a message for the user before waiting; may be null
+     * @return the hold, to be closed when the installation is over
+     * @throws IOException if the lock file cannot be created or locked
+     */
+    public static Hold acquire(Consumer<String> onWait) throws IOException {
+        if (!JVM_LOCK.tryLock()) {
+            tellWaiting(onWait, "Waiting for another VEGA task that is installing files");
+            JVM_LOCK.lock();
+        }
         try {
             if (JVM_LOCK.getHoldCount() == 1) {
-                lockFile();
+                lockFile(onWait);
             }
         } catch (IOException | RuntimeException | Error ex) {
             JVM_LOCK.unlock();
@@ -109,7 +125,7 @@ public final class VegaLock {
         return JVM_LOCK.isHeldByCurrentThread();
     }
 
-    private static void lockFile() throws IOException {
+    private static void lockFile(Consumer<String> onWait) throws IOException {
         Path file = VegaFolders.get(VegaFile.LOCK);
         Files.createDirectories(file.getParent());
         FileChannel opened = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
@@ -118,6 +134,7 @@ public final class VegaLock {
             if (locked == null) {
                 log().info("Another VEGA process is installing files in {}: waiting for it to finish.",
                         file.getParent());
+                tellWaiting(onWait, "Waiting for another VEGA that is installing files in " + file.getParent());
                 locked = opened.lock();
                 log().info("The other VEGA process has finished: going on.");
             }
@@ -126,6 +143,17 @@ public final class VegaLock {
         } catch (IOException | RuntimeException ex) {
             opened.close();
             throw ex;
+        }
+    }
+
+    private static void tellWaiting(Consumer<String> onWait, String message) {
+        if (onWait != null) {
+            try {
+                onWait.accept(message);
+            } catch (RuntimeException ex) {
+                // showing the message is a courtesy: it must never prevent the lock from being taken
+                log().warn("Unable to show the message '{}': {}", message, ex.toString());
+            }
         }
     }
 

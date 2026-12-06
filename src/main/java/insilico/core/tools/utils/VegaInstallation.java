@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
@@ -89,7 +90,21 @@ public final class VegaInstallation {
      * @return what was found and done
      */
     public static Change update(String appName, String appVersion, String variant) {
-        try (VegaLock.Hold ignored = VegaLock.acquire()) {
+        return update(appName, appVersion, variant, null);
+    }
+
+    /**
+     * As {@link #update(String, String, String)}, telling {@code onWait} when another process holds the lock, so that
+     * the application can show it.
+     *
+     * @param appName    name of the application
+     * @param appVersion version of the application
+     * @param variant    build variant of the application
+     * @param onWait     receives a message for the user before waiting for the lock; may be null
+     * @return what was found and done
+     */
+    public static Change update(String appName, String appVersion, String variant, Consumer<String> onWait) {
+        try (VegaLock.Hold ignored = VegaLock.acquire(onWait)) {
             deleteDiscardedLeftovers();
 
             Properties previous = read();

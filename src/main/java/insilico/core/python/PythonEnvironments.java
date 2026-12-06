@@ -194,7 +194,7 @@ public final class PythonEnvironments {
         // extracts nor creates the same environment at the same time
         VegaLock.Hold hold;
         try {
-            hold = VegaLock.acquire();
+            hold = VegaLock.acquire(messenger == null ? null : messenger::SendMessage);
         } catch (IOException ex) {
             log.error("Unable to lock the VEGA folder to prepare the Python environment {}: {}", env, ex.getMessage());
             throw new PythonEnvironemntFailedException(ex.getMessage());
