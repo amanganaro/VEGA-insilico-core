@@ -52,7 +52,7 @@
             <!--
                 Libraries CDK brings that the core never uses, all with known CVEs: Jena (only for cdk-iordf, RDF
                 I/O), JUnit and Hamcrest (test libraries leaked into runtime by freehep-graphics2d), Xalan (used by
-                xom only for XSLT). See docs/core-cleanup.md, item 3.
+                xom only for XSLT).
             -->
             <exclusions>
                 <exclusion>
