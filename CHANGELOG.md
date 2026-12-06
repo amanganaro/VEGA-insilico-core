@@ -4,7 +4,7 @@ History of the InSilico Core library. Until version 1.3.21 it was kept in `src/m
 which also carried the version number; the version is now taken from the pom at build time, so only the history
 remains and it lives here.
 
-## 1.4.1 - not released yet
+## 1.4.1 - 2026-12-06
 
 Nothing here changes a prediction.
 
