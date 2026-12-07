@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Golden regression dataset: reads {@code src/test/resources/regression/core-molecules.tsv} and converts each
@@ -133,6 +134,10 @@ public final class GoldenDataset {
 
     /**
      * Converts every row of the golden dataset. The result is cached for the whole JVM.
+     * <p>
+     * Molecules whose NAME is listed in the {@code regression.skip} system property are left out entirely: they are
+     * not converted and no block is computed for them, exactly as in the model regression tests. This is the way to
+     * exclude a molecule that makes a descriptor hang, without touching the dataset file.
      *
      * @return converted molecules, in file order
      * @throws IOException if the dataset cannot be read
@@ -140,8 +145,12 @@ public final class GoldenDataset {
     public static synchronized List<Item> load() throws IOException {
         if (cachedItems == null) {
             List<Item> items = new ArrayList<>();
+            Set<String> skip = regression.ModelRegression.skippedIds();
             for (Entry e : readEntries(MOLECULES_FILE))
-                items.add(new Item(e, convert(e)));
+                if (skip.contains(e.name()))
+                    System.out.println("[golden] " + e.name() + " skipped (regression.skip)");
+                else
+                    items.add(new Item(e, convert(e)));
             cachedItems = Collections.unmodifiableList(items);
         }
         return cachedItems;

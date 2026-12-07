@@ -6,12 +6,12 @@
 
     <groupId>InSilico</groupId>
     <artifactId>Core</artifactId>
-    <version>1.4.1</version>
+    <version>1.4.2</version>
     <packaging>jar</packaging>
 
     <name>InSilicoCore</name>
     <description>
-        Core libraries for the VEGA project - Updated to CDK 2.3, OpenJDK 17
+        Core libraries for the VEGA project - Updated to CDK 2.14.1, OpenJDK 17
     </description>
 
     <properties>
@@ -43,12 +43,26 @@
     </repositories>
 
 
+    <dependencyManagement>
+        <dependencies>
+            <!--
+                poi-ooxml brings log4j-api 2.24.3 while CDK brings log4j-core 2.26.1: the two must be the same
+                version, or log4j-core fails to initialise at runtime.
+            -->
+            <dependency>
+                <groupId>org.apache.logging.log4j</groupId>
+                <artifactId>log4j-api</artifactId>
+                <version>2.26.1</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
 
         <dependency>
             <groupId>org.openscience.cdk</groupId>
             <artifactId>cdk-bundle</artifactId>
-            <version>2.3</version>
+            <version>2.14.1</version>
             <!--
                 Libraries CDK brings that the core never uses, all with known CVEs: Jena (only for cdk-iordf, RDF
                 I/O), JUnit and Hamcrest (test libraries leaked into runtime by freehep-graphics2d), Xalan (used by

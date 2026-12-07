@@ -133,7 +133,7 @@ CUR-361	C1=CC2=CC3=CC=C(N3)C=C4C=CC(=N4)C=C5C=CC(=N5)C=C1N2	curated	rings:fused 
 CUR-363	C1CCC2(C1)CCCCC2	curated	rings:spiro (spiro[4.5]decane)
 CUR-364	C1CC11CC1	curated	rings:spiro (spiropentane)
 CUR-365	C1CCC2(CC1)OCCO2	curated	rings:spiro (cyclohexanone ethylene ketal)
-CUR-366	C12=C3C4=C5C6=C1C7=C8C9=C1C%10=C%11C(=C29)C2=C3C3=C4C4=C5C5=C9C6=C7C6=C7C8=C1C1=C8C%10=C%10C%11=C2C2=C3C3=C4C4=C9C5=C5C6=C6C7=C1C1=C8C%10=C8C2=C3C2=C4C5=C3C6=C1C8=C23	curated	invalid:normalization (fullerene C60, parsed but normalization fails)
+CUR-366	C12=C3C4=C5C6=C1C7=C8C9=C1C%10=C%11C(=C29)C2=C3C3=C4C4=C5C5=C9C6=C7C6=C7C8=C1C1=C8C%10=C%10C%11=C2C2=C3C3=C4C4=C9C5=C5C6=C6C7=C1C1=C8C%10=C8C2=C3C2=C4C5=C3C6=C1C8=C23	curated	rings:fused (fullerene C60)
 CUR-367	[2H]C([2H])([2H])O	curated	isotopes (methanol-d3)
 CUR-368	[2H]c1c([2H])c([2H])c([2H])c([2H])c1[2H]	curated	isotopes (benzene-d6)
 CUR-369	[13CH4]	curated	isotopes (methane-13C)

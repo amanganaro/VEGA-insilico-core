@@ -4,6 +4,39 @@ History of the InSilico Core library. Until version 1.3.21 it was kept in `src/m
 which also carried the version number; the version is now taken from the pom at build time, so only the history
 remains and it lives here.
 
+## 1.4.2 - 2026-12-07
+
+**This release changes predictions.** CDK goes from 2.3 to 2.14.1, which perceives the aromaticity of some rings
+differently and fixes the XLogP of N-acylated amino acids. Measured on the whole model suite, 108 modules give
+identical results and 13 differ, each on a single molecule of its training set (three for two of them). Full
+account, per molecule and per model, in the trial report.
+
+- **CDK 2.14.1** in place of 2.3. Known effects:
+  - **rings holding phosphorus (P-N and P-O) are now aromatic.** `ElectronDonation.cdk()` used to exclude a ring
+    phosphorus by element (contribution -1); it now lets it donate (contribution 1), so a cyclophosphazene reaches
+    six pi electrons and satisfies Huckel. The input form is irrelevant: the core re-perceives aromaticity from
+    scratch. Constitutional descriptors move accordingly (for Apholate nDB 3 -> 0, nAB 0 -> 6, nBm 3 -> 6, SCBO
+    unchanged), and so does the regenerated SMILES.
+  - **rings holding N-O-N or N-N** are perceived as aromatic in a few cases, with the same mechanism: `N.sp3` and
+    `O.sp3` are new entries of the electron donation table, both donating two.
+  - **XLogP of N-acylated amino acids**: CDK corrected the SMARTS of the C-terminal amino acid correction, which no
+    longer matches a residue whose nitrogen is acylated. Cephalexin goes from -2.192 to -0.026.
+  - The models that predict from the SMILES string rather than from the structure, the CORAL ones, are the most
+    exposed: they receive the regenerated SMILES, so a ring turning aromatic changes their input.
+  - Similarity is unaffected by the library change: the fingerprints VEGA uses are the CDK 2.3 implementations
+    frozen in `insilico.core.similarity.legacy`. What moves is only what follows from a changed perception.
+- `log4j-api` is pinned to 2.26.1 in `dependencyManagement`: poi-ooxml brings 2.24.3 while CDK brings log4j-core
+  2.26.1, and the two must match.
+- **Fullerene C60 is now a valid molecule.** CUR-366 of the golden dataset used to be rejected by the
+  normalization; it is parsed and normalized without trouble by CDK 2.14.1, so its category goes from
+  `invalid:normalization` to `rings:fused` and it takes part in the descriptor and similarity references.
+- The golden tests honour `-Dregression.skip` as the model regression tests already did: a molecule listed there is
+  neither converted nor compared, and it is dropped from the reference files too. It is the way to leave out a
+  molecule that makes a descriptor hang, without touching the dataset.
+- Golden reference files regenerated: the descriptor blocks change on four molecules (the three with phosphorus and
+  the fullerene) and the similarity matrix on 1646 pairs out of 172578 (1.0%), all of them pairs involving one of
+  the three molecules with phosphorus, mean absolute change 0.011.
+
 ## 1.4.1 - 2026-12-06
 
 Nothing here changes a prediction.

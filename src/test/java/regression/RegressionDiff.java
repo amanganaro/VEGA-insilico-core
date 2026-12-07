@@ -78,8 +78,15 @@ public final class RegressionDiff {
         if (!Files.exists(referenceFile))
             fail("Reference file " + referenceFile + " not found: generate it with " + regenerateHint);
 
-        assertSame(name, referenceFile.toString(), RegressionFiles.read(referenceFile), actual, smilesById,
-                extraSummary, List.of());
+        // Molecules listed in regression.skip are not computed, so they are dropped from the reference too.
+        // The similarity table has one column per molecule as well, so the same ids are dropped from the header.
+        RegressionFiles.Table expected = RegressionFiles.read(referenceFile)
+                .withoutRows(ModelRegression.skippedIds());
+        for (String id : ModelRegression.skippedIds())
+            if (expected.header().contains(id))
+                expected = expected.withoutColumn(id);
+
+        assertSame(name, referenceFile.toString(), expected, actual, smilesById, extraSummary, List.of());
     }
 
     /**
