@@ -30,6 +30,21 @@ account, per molecule and per model, in the trial report.
 - **Fullerene C60 is now a valid molecule.** CUR-366 of the golden dataset used to be rejected by the
   normalization; it is parsed and normalized without trouble by CDK 2.14.1, so its category goes from
   `invalid:normalization` to `rings:fused` and it takes part in the descriptor and similarity references.
+- **Path based descriptors refuse structures that are too cyclic.** Now that fullerenes are accepted as
+  molecules, the descriptors that enumerate every simple path of the graph are reachable, and on such structures
+  they never finish: the cost grows exponentially with the cyclomatic number `C = m - n + c`, while it only grows
+  quadratically with the number of atoms. A guard rejects the molecule when `C` reaches 18
+  (`MoleculeUtilities.MAX_CYCLOMATIC_NUMBER_FOR_PATHS`), raising a `GenericFailureException` that the descriptors
+  turn into `MISSING_VALUE`, so the model refuses to predict instead of returning a plausible and wrong number.
+  It guards the three families that enumerate paths: `DistanceDetourMatrix` through
+  `InsilicoMolecule.GetMatrixDistanceDetour`, which covers the eight modules using it, plus `MoleculePaths` and
+  `EmbeddedDescriptors.GetAtomsPaths`, each duplicated across the model modules.
+  - The threshold comes from measurement. The fullerene series is the worst case at a given `C`: C30 (`C` = 16)
+    takes 155 seconds on the slowest model, C36 (`C` = 19) was still running after 15 minutes. The highest value
+    over the 217667 molecules of every training set is 17, so **no molecule we calculate today is rejected**;
+    compared model by model on benzene, C20 and C30, no result changes.
+  - With the guard the whole C60, which used to hang, runs over all 144 models in 4.6 minutes, 8.5 seconds at
+    worst, no timeout and no exhausted memory.
 - The golden tests honour `-Dregression.skip` as the model regression tests already did: a molecule listed there is
   neither converted nor compared, and it is dropped from the reference files too. It is the way to leave out a
   molecule that makes a descriptor hang, without touching the dataset.

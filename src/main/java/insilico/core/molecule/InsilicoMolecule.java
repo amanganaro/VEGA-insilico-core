@@ -11,6 +11,7 @@ import insilico.core.localization.StringSelectorCore;
 import insilico.core.molecule.acf.ACFItemList;
 import insilico.core.molecule.matrix.*;
 import insilico.core.similarity.SimilarityDescriptors;
+import insilico.core.tools.utils.MoleculeUtilities;
 import lombok.extern.slf4j.Slf4j;
 import org.openscience.cdk.RingSet;
 import org.openscience.cdk.interfaces.IAtomContainer;
@@ -241,15 +242,44 @@ public class InsilicoMolecule implements Serializable, Cloneable {
     }
 
     /**
-     * Get Distance/Detour matrix
+     * Get Distance/Detour matrix.
+     * <p>
+     * The matrix enumerates every simple path between each pair of atoms, so its cost grows exponentially with
+     * the cyclomatic number of the structure. Highly cyclic structures such as fullerenes are rejected before
+     * the calculation starts, see {@link MoleculeUtilities#MAX_CYCLOMATIC_NUMBER_FOR_PATHS}.
+     *
      * @return
-     * @throws GenericFailureException
+     * @throws GenericFailureException if the matrix cannot be built, or the structure is too cyclic for it
      */
     public double[][] GetMatrixDistanceDetour() throws GenericFailureException{
+        RejectIfTooCyclicForPaths();
         try {
             return MoleculeCache.GetMatrix(DistanceDetourMatrix.class, SMILES, explicitHydrogen).getBidimensionalDoubleMatrix();
         } catch (MatrixNotSupportedException ex){
             String msg =String.format(StringSelectorCore.getString("ismolecule_convert_matrix_error"), DistanceDetourMatrix.class.getSimpleName());
+            log.warn(msg);
+            throw new GenericFailureException(msg);
+        }
+    }
+
+    /**
+     * Rejects structures whose cyclomatic number is too high for an exhaustive enumeration of the paths.
+     * Descriptors that rely on such an enumeration call this before starting, so that the molecule fails fast
+     * with a readable reason instead of keeping the calculation busy for an unusable amount of time.
+     *
+     * @throws GenericFailureException if the structure is at or above {@link MoleculeUtilities#MAX_CYCLOMATIC_NUMBER_FOR_PATHS}
+     */
+    public void RejectIfTooCyclicForPaths() throws GenericFailureException {
+        int cyclomaticNumber;
+        try {
+            cyclomaticNumber = MoleculeUtilities.CyclomaticNumber(this);
+        } catch (InvalidMoleculeException ex) {
+            throw new GenericFailureException(String.format(
+                    StringSelectorCore.getString("ismolecule_invalid_molecule_exception"), SMILES));
+        }
+        if (cyclomaticNumber >= MoleculeUtilities.MAX_CYCLOMATIC_NUMBER_FOR_PATHS) {
+            String msg = String.format(StringSelectorCore.getString("ismolecule_cyclomatic_too_high"),
+                    cyclomaticNumber, MoleculeUtilities.MAX_CYCLOMATIC_NUMBER_FOR_PATHS);
             log.warn(msg);
             throw new GenericFailureException(msg);
         }
