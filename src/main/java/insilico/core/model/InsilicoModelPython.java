@@ -657,37 +657,26 @@ public abstract class InsilicoModelPython extends InsilicoModel implements iInsi
         this.messenger = messenger;
     }
 
+
     @Override
-    public void ProcessTrainingSet() throws Exception {
-        this.setSkipADandTSLoading(true);
+    protected TrainingSet BuildTrainingSet(String txtRes) throws Exception {
         TrainingSet TS = new TrainingSet();
-        String TSPath = this.getInfo().getTrainingSetURL();
-        String[] buf = TSPath.split("/");
-        String DatName = buf[buf.length-1];
-        TSPath = TSPath.substring(0, TSPath.length()-3) + "txt";
-
-        //build the csv file with all the molecules
-        List<String> molecules = buildMoleculeListFromTxt(TSPath);
-
-        //if the model use the cddd then calculate them
-        if(isUsingCdddDescriptor){
-            CdddDescriptors cddd = new CdddDescriptors(molecules, true, messenger);
-            if(!cddd.calculateDescriptors()){
-                throw new GenericFailureException(String.format(StringSelectorCore
-                                .getString("runner_consensus_exception_init_blocks"),
-                        "CDDD descriptors failing execution"));
-            }
+        if (!isUsingCdddDescriptor) {
+            TS.Build(txtRes, this);
+            return TS;
+        }
+        CdddDescriptors cddd = new CdddDescriptors(buildMoleculeListFromTxt(txtRes), true, messenger);
+        try {
+            if (!cddd.calculateDescriptors())
+                throw new GenericFailureException("Unable to calculate CDDD descriptors");
             this.setDescriptorGenerator(cddd);
-            //calculate the results
-            TS.Build(TSPath, this);
-            TS.SerializeToFile(DatName);
+            TS.Build(txtRes, this);
+        } finally {
             cddd.dispose();
         }
-        else{
-            TS.Build(TSPath, this);
-            TS.SerializeToFile(DatName);
-        }
+        return TS;
     }
+
 
     private List<String> buildMoleculeListFromTxt(String molFilePath) throws IOException, GenericFailureException {
         URL tsURL = getClass().getResource(molFilePath);

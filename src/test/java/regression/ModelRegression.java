@@ -257,6 +257,10 @@ public final class ModelRegression {
 
         Map<String, String> smilesById = toSmilesById(referenceEntries);
         List<String> notes = moleculeSetNotes(referenceEntries, currentEntries, name);
+        // Printed in any case: when only the dataset changed, the tables still match and assertSame stays silent,
+        // so the reference would keep testing the old molecules without anyone noticing.
+        for (String note : notes)
+            System.out.printf("[model-regression] %s: %s%n", name, note);
         RegressionDiff.assertSame(name, "regression/" + name + ".tsv", expectedCmp, actualCmp, smilesById,
                 ModelRegression::changeBreakdown, notes);
     }

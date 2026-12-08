@@ -6,7 +6,6 @@ import insilico.core.exception.GenericFailureException;
 import insilico.core.exception.InitFailureException;
 import insilico.core.model.InsilicoModel;
 import insilico.core.model.InsilicoModelOutput;
-import insilico.core.model.InsilicoModelPython;
 import insilico.core.model.trainingset.TrainingSet;
 import insilico.core.molecule.conversion.SmilesMolecule;
 import org.apache.logging.log4j.LogManager;
@@ -15,9 +14,6 @@ import org.apache.logging.log4j.Logger;
 import java.io.*;
 import java.net.MalformedURLException;
 import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -219,38 +215,6 @@ public class ModelsDeployment {
     }
 
 
-    /**
-     * Process all available models to prepare the trainingsets.
-     * List of all models can be retrieved from ModelsList class.
-     *
-     * @param Models list of models to be processed
-     * @param DestDir destination folder to move the files (null to leave all
-     * files in current directory)
-     * @throws Exception
-     */
-    public static void BuildDataset(ArrayList<InsilicoModel> Models, String DestDir) throws Exception {
-        int index = 0, errCount = 0;
-        for(InsilicoModel model : Models) {
-            int[] indexAndErrors = ProcessModel(model, DestDir);
-            index += indexAndErrors[0];
-            errCount += indexAndErrors[1];
-        }
-
-        System.out.println();
-        System.out.println(index + " model processed");
-        System.out.println(errCount + " model with errors");
-
-    }
-
-    public static void BuildDataset(InsilicoModel model, String DestDir) {
-
-        int[] indexAndErrors = ProcessModel(model, DestDir);
-        int index = indexAndErrors[0], errCount = indexAndErrors[1];
-
-        System.out.println();
-        System.out.println(index + " model processed");
-        System.out.println(errCount + " model with errors");
-    }
 
 
     public static void ListAllDescriptors() throws Exception {
@@ -292,35 +256,6 @@ public class ModelsDeployment {
         } catch (GenericFailureException exception) {
             System.out.println(exception.getMessage());
         }
-
-    }
-
-    private static int[] ProcessModel(InsilicoModel model, String DestDir) {
-        int[] result = new int[2];
-
-        // result[0] index, result[1] errCount
-
-        System.out.println("* Processing model no. " + ++result[0] + ": " + model.getInfo().getName() + " (" + model.getInfo().getKey() + ")...");
-        try {
-            // TrainingSet generation
-            if(InsilicoModelPython.class.isAssignableFrom(model.getClass())){
-                ((InsilicoModelPython) model).ProcessTrainingSet();
-            }else{
-                model.ProcessTrainingSet();
-            }
-
-            if (DestDir != null){
-                String[] buf = model.getInfo().getTrainingSetURL().split("/");
-                String FileName = buf[buf.length -1];
-                Files.move(Paths.get(FileName), Paths.get(DestDir), StandardCopyOption.REPLACE_EXISTING);
-            }
-
-        } catch (Throwable e) {
-            result[1]++;
-            System.out.println("*** ERROR while processing model - " + e.getMessage());
-        }
-
-        return result;
 
     }
 

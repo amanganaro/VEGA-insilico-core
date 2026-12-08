@@ -18,6 +18,10 @@ import insilico.core.similarity.SimilarityDescriptorsBuilder;
 import lombok.extern.slf4j.Slf4j;
 
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
@@ -410,15 +414,65 @@ public abstract class InsilicoModel implements iInsilicoModel {
         this.SkipADandTSLoading = SkipADandTSLoading;
     }
 
+
+    /**
+     * Default method to read and init the TS from the txt file (this should be correctly pointed by the field in
+     * the model info object).
+     * This method is called by the automated TS deployment process, activated via Maven. It implements the generic
+     * procedure, valid for most models. Models that need different behavior in the generation of predictions (e.g.
+     * KNN models) should override the BuildTrainingSet() method.
+     *
+     * @throws Exception
+     */
     @Override
     public void ProcessTrainingSet() throws Exception {
+
+        // model should be set to skip TS loading
         this.setSkipADandTSLoading(true);
+
+        // retrieve needed URLs: txt file with the TS and already serialized .dat file
+        // for the .dat file, the path for its position also in the source code is built.
+
+        String datRes = this.getInfo().getTrainingSetURL();
+        String txtRes = datRes.substring(0, datRes.length() - 3) + "txt";
+
+        URL txtUrl = this.getClass().getResource(txtRes);
+        if (txtUrl == null || !"file".equals(txtUrl.getProtocol()))
+            throw new IllegalStateException("Training set txt not found in the folder: " + txtRes);
+
+        // these Path objects point to the resources in the compiled folder (like target/classes/...)
+        Path txtInClasses = Paths.get(txtUrl.toURI());
+        Path datInClasses = txtInClasses.resolveSibling(Paths.get(datRes).getFileName());
+
+        // target/classes -> module root (Maven standard layout)
+        Path classesDir = txtInClasses;
+        for (int i = 0; i < Paths.get(txtRes.substring(1)).getNameCount(); i++)
+            classesDir = classesDir.getParent();
+        Path moduleDir = classesDir.getParent().getParent();
+        Path datInSrc = moduleDir.resolve("src/main/resources").resolve(datRes.substring(1));
+
+        // build training set
+        TrainingSet TS = BuildTrainingSet(txtRes);
+
+        // serialize file to the given target
+        TS.SerializeToFile(datInClasses.toString());
+
+        // serialized .dat is copied also in the source code
+        Files.copy(datInClasses, datInSrc, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /**
+     * Build the training set from the txt resource found in the model, using the Build method of the TrainingSet
+     * class. Models that need different behavior in the generation of predictions (e.g. KNN models) can override
+     * this method in their implementation.
+     *
+     * @param txtRes
+     * @return
+     * @throws Exception
+     */
+    protected TrainingSet BuildTrainingSet(String txtRes) throws Exception {
         TrainingSet TS = new TrainingSet();
-        String TSPath = this.getInfo().getTrainingSetURL();
-        String[] buf = TSPath.split("/");
-        String DatName = buf[buf.length-1];
-        TSPath = TSPath.substring(0, TSPath.length()-3) + "txt";
-        TS.Build(TSPath, this);
-        TS.SerializeToFile(DatName);
+        TS.Build(txtRes, this);
+        return TS;
     }
 }

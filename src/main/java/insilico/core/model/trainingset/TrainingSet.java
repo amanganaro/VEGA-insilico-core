@@ -339,10 +339,11 @@ public class TrainingSet implements Serializable, iTrainingSet {
      * Overload of the Build() method, to be used for normal models (predicted values are calculated directly
      * inside the method), while for KNN models the full method with the PredictionFromTxt parameter should be used.
      *
-     * @param molFilePath
-     * @param Model
+     * @param molFilePath classpath location of the input text file
+     * @param Model insilicoModel to be used
+     * @throws GenericFailureException if the file cannot be read or parsed, or the model fails on a molecule
      */
-    public void Build(String molFilePath, iInsilicoModel Model) {
+    public void Build(String molFilePath, iInsilicoModel Model) throws GenericFailureException {
         Build(molFilePath, Model, false, false);
     }
 
@@ -353,108 +354,129 @@ public class TrainingSet implements Serializable, iTrainingSet {
      * PredictionFromTxt parameter should be set to true for models that can not directly calculate predictions
      * on their own training set (for now, this is true just for KNN models).
      *
-     * @param molFilePath full URI of the input text file
+     * Any failure (missing file, malformed line, error of the model on a molecule) is propagated as a
+     * GenericFailureException that names the file and, when relevant, the line or the molecule: a training set
+     * that could not be fully built must never be serialized.
+     *
+     * @param molFilePath classpath location of the input text file
      * @param Model insilicoModel to be used
      * @param PredictionFromTxt true if predicted values are found in the text file, otherwise they are calculated
+     * @param CalculateDescriptors true to store the descriptors of each molecule in the training set
+     * @throws GenericFailureException if the file cannot be read or parsed, or the model fails on a molecule
      */
-    public void Build(String molFilePath, iInsilicoModel Model, boolean PredictionFromTxt, boolean CalculateDescriptors){
+    public void Build(String molFilePath, iInsilicoModel Model, boolean PredictionFromTxt, boolean CalculateDescriptors)
+            throws GenericFailureException {
 
-        try{
+        if (Model.getInfo().hasClassValues()) {
+            this.ClassValues = Model.getInfo().getClassValues();
+            this.hasClassValues = true;
+        }
 
-            if(Model.getInfo().hasClassValues()){
-                this.ClassValues = Model.getInfo().getClassValues();
-                this.hasClassValues = true;
-            }
+        if (Model.getInfo().hasConversion())
+            this.UnitConversion = Model.getInfo().getConversion();
 
-            if (Model.getInfo().hasConversion())
-                this.UnitConversion = Model.getInfo().getConversion();
+        // Read molecule format - 5 columns: Id, CAS, SMILES, Status (Training/Test), Experimental Value
+        // Additionally, a 6th column can be present with the already calculated predicted value
+        URL tsURL = getClass().getResource(molFilePath);
+        if (tsURL == null)
+            throw new GenericFailureException("Training set file not found in the classpath: " + molFilePath);
 
-            // Read molecule format - 5 columns: Id, CAS, SMILES, Status (Training/Test), Experimental Value
-            // Additionally, a 6th column can be present with the already calculated predicted value
-            URL tsURL = getClass().getResource(molFilePath);
-            String[] parsedString;
+        // Read all non-empty lines once, keeping their line number for error messages
+        List<String> lines = new ArrayList<>();
+        List<Integer> lineNumbers = new ArrayList<>();
+        try (BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(
+                tsURL.openStream(), StandardCharsets.UTF_8))) {
+
+            // Check the header
+            String header = bufferedReader.readLine();
+            if (header == null)
+                throw new GenericFailureException("Training set file is empty: " + molFilePath);
+            if (header.split("\t").length < 5)
+                throw new GenericFailureException(StringSelectorCore.getString("trainingset_header_error")
+                        + " (" + molFilePath + ")");
+
             String string;
-
-            try (BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(
-                    new DataInputStream(tsURL.openStream()), StandardCharsets.UTF_8))) {
-
-                // Check the header
-                parsedString = bufferedReader.readLine().split("\t");
-                if(parsedString.length < 5)
-                    throw new GenericFailureException(StringSelectorCore.getString("trainingset_header_error"));
-
-                // Number of descriptors, initialization of descriptors names
-                DescriptorSize = Model.getDescriptorsSize();
-                DescriptorName = Model.getDescriptorsNames();
-
-                // Check number of compounds and train/test numbers
-                MoleculesSize = 0;
-                MoleculesTrainSize = 0;
-                MoleculesTestSize = 0;
-                while((string = bufferedReader.readLine()) != null){
-                    string = GeneralUtilities.TrimString(string);
-                    if(string.isEmpty())
-                        continue;
-                    MoleculesSize++;
-                    if(string.split("\t")[3].compareToIgnoreCase("Training") == 0)
-                        MoleculesTrainSize++;
-                    if(string.split("\t")[3].compareToIgnoreCase("Test") == 0)
-                        MoleculesTestSize++;
-                }
+            int lineNumber = 1;
+            while ((string = bufferedReader.readLine()) != null) {
+                lineNumber++;
+                string = GeneralUtilities.TrimString(string);
+                if (string.isEmpty())
+                    continue;
+                lines.add(string);
+                lineNumbers.add(lineNumber);
             }
+        } catch (IOException e) {
+            throw new GenericFailureException("Unable to read training set file " + molFilePath, e);
+        }
 
-            // Init objects
-            Id = new int[MoleculesSize];
-            CAS = new String[MoleculesSize];
-            Status = new short[MoleculesSize];
-            Experimental = new float[MoleculesSize];
-            Prediction = new float[MoleculesSize];
-            SMILES = new String[MoleculesSize];
-            Alerts = new String[MoleculesSize];
-            DescriptorMin = new float[MoleculesSize];
-            DescriptorMax = new float[MoleculesSize];
-            if(CalculateDescriptors)
-                Descriptors = new float[MoleculesSize][DescriptorSize];
+        // Number of descriptors, initialization of descriptors names
+        DescriptorSize = Model.getDescriptorsSize();
+        DescriptorName = Model.getDescriptorsNames();
 
-            // read the file again to set values for each line
-            try (BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(
-                    new DataInputStream(tsURL.openStream()), StandardCharsets.UTF_8))) {
-                int index = 0;
-                bufferedReader.readLine();
-                while ((string = bufferedReader.readLine()) != null) {
-                    parsedString = GeneralUtilities.TrimString(string).split("\t");
-                    Id[index] = Integer.parseInt(parsedString[0]);
-                    CAS[index] = insilico.core.molecule.conversion.CAS.NormalizeCAS(parsedString[1]);
-                    SMILES[index] = parsedString[2];
-                    if (parsedString[3].compareToIgnoreCase("Training") == 0)
-                        Status[index] = MOLECULE_TRAINING;
-                    else if (parsedString[3].compareToIgnoreCase("Test") == 0)
-                        Status[index] = MOLECULE_TEST;
-                    else
-                        Status[index] = MOLECULE_UNKNOWN_SET;
-                    Experimental[index] = Float.parseFloat(parsedString[4]);
-                    if (PredictionFromTxt)
-                        Prediction[index] = Float.parseFloat(parsedString[5]);
-                    index++;
-                }
+        // Init objects
+        MoleculesSize = lines.size();
+        MoleculesTrainSize = 0;
+        MoleculesTestSize = 0;
+        Id = new int[MoleculesSize];
+        CAS = new String[MoleculesSize];
+        Status = new short[MoleculesSize];
+        Experimental = new float[MoleculesSize];
+        Prediction = new float[MoleculesSize];
+        SMILES = new String[MoleculesSize];
+        Alerts = new String[MoleculesSize];
+        DescriptorMin = new float[DescriptorSize];
+        DescriptorMax = new float[DescriptorSize];
+        if (CalculateDescriptors)
+            Descriptors = new float[MoleculesSize][DescriptorSize];
+
+        // Parse each line
+        int minColumns = PredictionFromTxt ? 6 : 5;
+        for (int index = 0; index < MoleculesSize; index++) {
+            String[] parsedString = lines.get(index).split("\t");
+            try {
+                if (parsedString.length < minColumns)
+                    throw new IllegalArgumentException("expected at least " + minColumns + " columns, found "
+                            + parsedString.length);
+                Id[index] = Integer.parseInt(parsedString[0]);
+                CAS[index] = insilico.core.molecule.conversion.CAS.NormalizeCAS(parsedString[1]);
+                SMILES[index] = parsedString[2];
+                if (parsedString[3].compareToIgnoreCase("Training") == 0) {
+                    Status[index] = MOLECULE_TRAINING;
+                    MoleculesTrainSize++;
+                } else if (parsedString[3].compareToIgnoreCase("Test") == 0) {
+                    Status[index] = MOLECULE_TEST;
+                    MoleculesTestSize++;
+                } else
+                    Status[index] = MOLECULE_UNKNOWN_SET;
+                Experimental[index] = Float.parseFloat(parsedString[4]);
+                if (PredictionFromTxt)
+                    Prediction[index] = Float.parseFloat(parsedString[5]);
+            } catch (RuntimeException e) {
+                throw new GenericFailureException("Malformed line " + lineNumbers.get(index)
+                        + " in training set file " + molFilePath + ": " + e.getMessage(), e);
             }
+        }
 
-            // Smiles conversion, additional info
-            SimDescriptors = new SimilarityDescriptors[MoleculesSize];
-            MW = new float[MoleculesSize];
-            ACFList = new ACFItemList();
+        // Smiles conversion, additional info
+        SimDescriptors = new SimilarityDescriptors[MoleculesSize];
+        MW = new float[MoleculesSize];
+        ACFList = new ACFItemList();
 
-            SimilarityDescriptorsBuilder similarityDescriptorsBuilder = new SimilarityDescriptorsBuilder();
+        SimilarityDescriptorsBuilder similarityDescriptorsBuilder = new SimilarityDescriptorsBuilder();
 
-            ACFBuilder acfBuilder = new ACFBuilder(1);
-            acfBuilder.DoNotSplitRings = false;
+        ACFBuilder acfBuilder = new ACFBuilder(1);
+        acfBuilder.DoNotSplitRings = false;
 
-            boolean descMinMaxSet = false;
+        boolean descMinMaxSet = false;
 
-            for (int i = 0; i < MoleculesSize; i++){
+        for (int i = 0; i < MoleculesSize; i++) {
+
+            try {
 
                 InsilicoMolecule mol = SmilesMolecule.Convert(SMILES[i]);
-                if(!mol.IsValid()){
+                if (!mol.IsValid()) {
+                    log.warn("Training set {}: molecule Id {} (line {}) has an invalid SMILES and is skipped: {}",
+                            molFilePath, Id[i], lineNumbers.get(i), SMILES[i]);
                     SimDescriptors[i] = null;
                     continue;
                 }
@@ -468,29 +490,27 @@ public class TrainingSet implements Serializable, iTrainingSet {
 
                 if (DescriptorSize > 0) {
 
-                    if(CalculateDescriptors){
-                        for (int d=0; d<DescriptorSize; d++)
-                            this.Descriptors[i][d] = (float)Model.GetDescriptor(d);
+                    if (CalculateDescriptors) {
+                        for (int d = 0; d < DescriptorSize; d++)
+                            this.Descriptors[i][d] = (float) Model.GetDescriptor(d);
                     }
 
                     float[] Descriptors = new float[DescriptorSize];
-                    for (int d=0; d<DescriptorSize; d++)
-                        Descriptors[d] = (float)Model.GetDescriptor(d);
+                    for (int d = 0; d < DescriptorSize; d++)
+                        Descriptors[d] = (float) Model.GetDescriptor(d);
                     if (!descMinMaxSet) {
-                        for (int d=0; d<DescriptorSize; d++) {
+                        for (int d = 0; d < DescriptorSize; d++) {
                             DescriptorMin[d] = Descriptors[d];
                             DescriptorMax[d] = Descriptors[d];
                         }
                         descMinMaxSet = true;
                     } else {
-                        for (int d=0; d<DescriptorSize; d++) {
+                        for (int d = 0; d < DescriptorSize; d++) {
                             DescriptorMin[d] = Math.min(Descriptors[d], DescriptorMin[d]);
                             DescriptorMax[d] = Math.max(Descriptors[d], DescriptorMax[d]);
-
                         }
                     }
                 }
-
 
                 this.Alerts[i] = AlertEncoding.MergeAlertIds(Model.GetCalculatedAlert());
 
@@ -506,7 +526,7 @@ public class TrainingSet implements Serializable, iTrainingSet {
 
                 for (ACFItem acf : CurACF.getList()) {
                     boolean ToBeAdded = true;
-                    for (int z=0; z<ACFList.size(); z++)
+                    for (int z = 0; z < ACFList.size(); z++)
                         if (acf.getACF().compareTo(ACFList.get(z).getACF()) == 0) {
                             int fr = ACFList.get(z).getFrequency() + 1;
                             ACFList.get(z).setFrequency(fr);
@@ -517,14 +537,14 @@ public class TrainingSet implements Serializable, iTrainingSet {
                         ACFList.AddItem(new ACFItem(acf.getACF(), 1));
                 }
 
+            } catch (OutOfMemoryError e) {
+                throw e;
+            } catch (Exception e) {
+                throw new GenericFailureException("Unable to process molecule Id " + Id[i] + " (line "
+                        + lineNumbers.get(i) + ", SMILES " + SMILES[i] + ") of training set " + molFilePath
+                        + ": " + e.getMessage(), e);
             }
-
-        } catch (Exception e){
-            log.error(e.getMessage());
-            // TODO: 15/06/2020 sviluppare exception
         }
-
-
 
     }
 
@@ -581,9 +601,9 @@ public class TrainingSet implements Serializable, iTrainingSet {
 
 
     public void SerializeToFile(String DestFilePath) throws IOException {
-        ObjectOutputStream out = new ObjectOutputStream(new FileOutputStream(DestFilePath));
-        out.writeObject(this);
-        out.close();
+        try (ObjectOutputStream out = new ObjectOutputStream(new FileOutputStream(DestFilePath))) {
+            out.writeObject(this);
+        }
     }
 
     public static TrainingSet ReadFromSerializedFile(URL SourceFileURL) throws GenericFailureException {
