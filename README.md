@@ -94,6 +94,21 @@ the script padded the input to a multiple of 128 rows. The guarantee holds withi
 machines with a different BLAS or CPU: the README of VEGA-python-models explains why, and its
 `tools/check_encoder_determinism.py` has to pass on every machine VEGA is deployed to.
 
+## Deployment of models
+
+QSAR models (from the VEGA-models-* repositories) have an internal serialized .dat file containing the training set
+(to avoid re-calculations each time a model is started). To prepare and deploy a model, the main POM in each
+VEGA-models-* repository has a plugin that is triggered with the Maven profile `deploy-ts` and creates the .dat
+file by reading the .txt resource (containing the training set SMILES and experimental values) and adding the 
+predicted values calculated by the model.
+
+The plugin is activated in the `prepare-package` Maven lifecycle step (so just before the `package` step) and copies
+the .dat file both in the jar file that will be generated and in the resources in the source code.
+
+The `InsilicoModel` class contains the default pipeline to do this. If a model has some specific non-default way to
+build the dataset and/or calculate the prediction (e.g. KNN models), the method `BuildTrainingSet()` should be 
+overridden.
+
 ---   
 
 Released under the LGPL v.3 license.
