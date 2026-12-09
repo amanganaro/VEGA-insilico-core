@@ -2,6 +2,7 @@ package insilico.core.knn;
 
 import insilico.core.exception.GenericFailureException;
 import insilico.core.localization.StringSelectorCore;
+import insilico.core.model.trainingset.TrainingSet;
 import insilico.core.model.trainingset.iTrainingSet;
 import insilico.core.molecule.InsilicoMolecule;
 import insilico.core.molecule.conversion.SmilesMolecule;
@@ -34,6 +35,12 @@ public abstract class insilicoKnn {
 
     protected SimilarMolecule[] SimilarMols;
 
+    protected boolean UseOnlyTraining = false;
+
+
+    public void setUseOnlyTraining(boolean useOnlyTraining) {
+        UseOnlyTraining = useOnlyTraining;
+    }
 
     /**
      * Constructor.
@@ -66,6 +73,13 @@ public abstract class insilicoKnn {
         for (int idx=0; idx<TrainSet.getMoleculesSize(); idx++) {
             double curSim;
             try {
+
+                // if UseOnlyTraining flag is set, molecule is not calculated
+                if ( (this.UseOnlyTraining) && (TrainSet.getMoleculeSet(idx) != TrainingSet.MOLECULE_TRAINING) ) {
+                    SimilarMols[idx] = new SimilarMolecule(idx, 0.0);
+                    continue;
+                }
+
                 curSim = SIM.Calculate(Mol.GetSimilarityDescriptors(),
                         TrainSet.getSimilarityDescriptor(idx));
                 log.debug(String.format(StringSelectorCore.getString("knn_debug_similarity_calculated"), Mol.GetSMILES(), TrainSet.getSMILES(idx), curSim));

@@ -348,6 +348,12 @@ public class TrainingSet implements Serializable, iTrainingSet {
     }
 
 
+    public void Build(String molFilePath, iInsilicoModel Model, boolean PredictionFromTxt, boolean CalculateDescriptors)
+            throws GenericFailureException {
+        Build(molFilePath, Model, PredictionFromTxt, CalculateDescriptors, true);
+    }
+
+
     /**
      * Build the training set, reading the data from the text file provided as parameter.
      *
@@ -364,7 +370,8 @@ public class TrainingSet implements Serializable, iTrainingSet {
      * @param CalculateDescriptors true to store the descriptors of each molecule in the training set
      * @throws GenericFailureException if the file cannot be read or parsed, or the model fails on a molecule
      */
-    public void Build(String molFilePath, iInsilicoModel Model, boolean PredictionFromTxt, boolean CalculateDescriptors)
+    public void Build(String molFilePath, iInsilicoModel Model, boolean PredictionFromTxt, boolean CalculateDescriptors,
+                      boolean CalculatePredictions)
             throws GenericFailureException {
 
         if (Model.getInfo().hasClassValues()) {
@@ -471,6 +478,9 @@ public class TrainingSet implements Serializable, iTrainingSet {
 
         for (int i = 0; i < MoleculesSize; i++) {
 
+            // init alerts (otherwise are null if prediction step is skipped)
+            this.Alerts[i] = "";
+
             try {
 
                 InsilicoMolecule mol = SmilesMolecule.Convert(SMILES[i]);
@@ -486,37 +496,40 @@ public class TrainingSet implements Serializable, iTrainingSet {
 
                 MW[i] = (float) mol.GetMolecularWeight();
 
-                InsilicoModelOutput Res = Model.Execute(mol);
+                if (CalculatePredictions) {
 
-                if (DescriptorSize > 0) {
+                    InsilicoModelOutput Res = Model.Execute(mol);
 
-                    if (CalculateDescriptors) {
+                    if (DescriptorSize > 0) {
+
+                        if (CalculateDescriptors) {
+                            for (int d = 0; d < DescriptorSize; d++)
+                                this.Descriptors[i][d] = (float) Model.GetDescriptor(d);
+                        }
+
+                        float[] Descriptors = new float[DescriptorSize];
                         for (int d = 0; d < DescriptorSize; d++)
-                            this.Descriptors[i][d] = (float) Model.GetDescriptor(d);
+                            Descriptors[d] = (float) Model.GetDescriptor(d);
+                        if (!descMinMaxSet) {
+                            for (int d = 0; d < DescriptorSize; d++) {
+                                DescriptorMin[d] = Descriptors[d];
+                                DescriptorMax[d] = Descriptors[d];
+                            }
+                            descMinMaxSet = true;
+                        } else {
+                            for (int d = 0; d < DescriptorSize; d++) {
+                                DescriptorMin[d] = Math.min(Descriptors[d], DescriptorMin[d]);
+                                DescriptorMax[d] = Math.max(Descriptors[d], DescriptorMax[d]);
+                            }
+                        }
                     }
 
-                    float[] Descriptors = new float[DescriptorSize];
-                    for (int d = 0; d < DescriptorSize; d++)
-                        Descriptors[d] = (float) Model.GetDescriptor(d);
-                    if (!descMinMaxSet) {
-                        for (int d = 0; d < DescriptorSize; d++) {
-                            DescriptorMin[d] = Descriptors[d];
-                            DescriptorMax[d] = Descriptors[d];
-                        }
-                        descMinMaxSet = true;
-                    } else {
-                        for (int d = 0; d < DescriptorSize; d++) {
-                            DescriptorMin[d] = Math.min(Descriptors[d], DescriptorMin[d]);
-                            DescriptorMax[d] = Math.max(Descriptors[d], DescriptorMax[d]);
-                        }
-                    }
+                    this.Alerts[i] = AlertEncoding.MergeAlertIds(Model.GetCalculatedAlert());
+
+                    // prediction from calculation
+                    if (!PredictionFromTxt)
+                        this.Prediction[i] = (float) Res.getMainResultValue();
                 }
-
-                this.Alerts[i] = AlertEncoding.MergeAlertIds(Model.GetCalculatedAlert());
-
-                // prediction from calculation
-                if (!PredictionFromTxt)
-                    this.Prediction[i] = (float) Res.getMainResultValue();
 
                 // ACF are calculated only for training set molecules
                 if (!(Status[i] == MOLECULE_TRAINING))

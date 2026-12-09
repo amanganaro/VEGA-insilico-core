@@ -24,6 +24,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
+//// This class is never used (apparently) and should be removed
+
 /**
  * Needed by KNN models, it reads the dataset without calculating the model.
  * Also, reads predictions directly from given file.
@@ -31,6 +33,7 @@ import java.util.List;
  * @author Alberto Manganaro <a.manganaro@kode-solutions.net>
  */
 @Slf4j
+@Deprecated
 public class TrainingSetForKNNModels extends TrainingSet {
 
     // Frozen to the value the JVM computed before it was declared, so that the serialized training sets already
