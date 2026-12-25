@@ -27,6 +27,9 @@ account, per molecule and per model, in the trial report.
     frozen in `insilico.core.similarity.legacy`. What moves is only what follows from a changed perception.
 - `log4j-api` is pinned to 2.26.1 in `dependencyManagement`: poi-ooxml brings 2.24.3 while CDK brings log4j-core
   2.26.1, and the two must match.
+- `commons-lang3` 3.21.0 and `commons-io` 2.22.0 are declared directly, at the highest version requested in the
+  tree (opencsv and poi ask for older ones than euclid and cmlxom of CDK): the core uses both, and a consumer with
+  `requireUpperBoundDeps`, such as the GUI, no longer fails on them.
 - **Fullerene C60 is now a valid molecule.** CUR-366 of the golden dataset used to be rejected by the
   normalization; it is parsed and normalized without trouble by CDK 2.14.1, so its category goes from
   `invalid:normalization` to `rings:fused` and it takes part in the descriptor and similarity references.
