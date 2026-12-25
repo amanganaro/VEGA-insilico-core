@@ -35,7 +35,7 @@ public final class VegaFolders {
     public static final String ROOT_ENV_VARIABLE = "VEGA_HOME";
 
     /** Name of the default root folder, created in the user home. */
-    public static final String DEFAULT_ROOT_NAME = "vega-gui";
+    public static final String DEFAULT_ROOT_NAME = "vega-qsar";
 
     /** The subfolders of the root, each with its path relative to the root. */
     public enum VegaFolder {
