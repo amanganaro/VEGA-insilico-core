@@ -30,6 +30,12 @@ account, per molecule and per model, in the trial report.
 - `commons-lang3` 3.21.0 and `commons-io` 2.22.0 are declared directly, at the highest version requested in the
   tree (opencsv and poi ask for older ones than euclid and cmlxom of CDK): the core uses both, and a consumer with
   `requireUpperBoundDeps`, such as the GUI, no longer fails on them.
+- **`project.build.sourceEncoding` is UTF-8.** Without it javac read the sources with the console encoding, and
+  on a Windows shell using code page 850 the two descriptor names holding an en dash, `nCb-` and `nR#C-` of
+  `FunctionalGroups`, came out mangled: a model looking them up by name received `MISSING_VALUE`, so every
+  molecule failed with "Unable to calculate some molecular descriptors". TPO Oberon (TPO_OBERON) was the only
+  model feeding one of the two into its descriptors, and the only one that broke. The build result no longer
+  depends on the console that runs it.
 - **Fullerene C60 is now a valid molecule.** CUR-366 of the golden dataset used to be rejected by the
   normalization; it is parsed and normalized without trouble by CDK 2.14.1, so its category goes from
   `invalid:normalization` to `rings:fused` and it takes part in the descriptor and similarity references.
