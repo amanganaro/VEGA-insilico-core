@@ -60,6 +60,16 @@ account, per molecule and per model, in the trial report.
 - Golden reference files regenerated: the descriptor blocks change on four molecules (the three with phosphorus and
   the fullerene) and the similarity matrix on 1646 pairs out of 172578 (1.0%), all of them pairs involving one of
   the three molecules with phosphorus, mean absolute change 0.011.
+- **Molecule pictures in the PDF reports are no longer black squares.** CDK 2.14.1 returns depictions on a
+  transparent background, and `Depiction` copied them onto an RGB image without painting it first, so every
+  transparent pixel turned black. The background is now painted white before the copy, and the rendering hints
+  are set before drawing instead of after.
+- **The report banners point to www.vegahub.eu.** The four cover and references banners in `images/` carry the new
+  address in place of www.vega-qsar.eu; the previous ones are kept as `*_old.png`. So does the closing paragraph of
+  the multiple models report (`report_generator_paragraph_disclaimer`), which now calls the application VEGA
+  instead of VegaNIC. The unused copy of the report
+  images under `src/main/java/insilico/core/model/report/pdf/images` is removed: Maven never packaged it, and the
+  reports load everything from the resources.
 
 ## 1.4.1 - 2026-12-06
 
